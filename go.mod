@@ -15,8 +15,8 @@ require (
 	github.com/cosmos/cosmos-proto v1.0.0-beta.5
 	github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/gogoproto v1.7.2
-	github.com/crypto-org-chain/cronos-store/store v0.0.0-20261130023502-b705308ab18a
-	github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261130023502-b705308ab18a
+	github.com/crypto-org-chain/cronos-store/store v0.0.0-20261130212149-6f7a1531a0fc
+	github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261130212149-6f7a1531a0fc
 	github.com/golang/protobuf v1.5.4
 	github.com/google/renameio v1.0.0
 	github.com/gorilla/mux v1.8.1
@@ -350,7 +350,7 @@ require (
 	lukechampine.com/blake3 v1.4.1 // indirect
 )
 
-replace github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261130023502-b705308ab18a
+replace github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261130212149-6f7a1531a0fc
 
 // release/v0.55.x-pos
 replace (
