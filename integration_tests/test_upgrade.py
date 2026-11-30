@@ -24,6 +24,7 @@ from .test_upgrade_v8 import (
 )
 from .test_upgrade_v9 import (
     assert_v9_deleted_trees_dropped,
+    assert_v9_deleted_trees_present,
     assert_v9_mldsa_client_update,
     oldest_memiavl_snapshot,
     setup_pre_v9_upgrade,
@@ -453,6 +454,7 @@ def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     assert_vesting_filter_active(cluster, "permanent-locked-account-post-upgrade")
 
     # v9 upgrade
+    assert_v9_deleted_trees_present(cluster)
     v9_ctx = setup_pre_v9_upgrade(cluster, tmp_path)
     upgrade(cluster, "v9", summary="v9 Cosmos SDK v0.55 and CometBFT v0.40")
     status = cluster.status()

@@ -7,7 +7,7 @@ from .cosmoscli import CosmosCLI
 from .utils import find_log_event_attrs, wait_for_fn
 
 V9_PLAN = "v9"
-# x/group's store, and the stores v7 and v8 unmounted but memiavl kept.
+# Matches the v9 StoreUpgrades in app/upgrades.go.
 V9_DELETED_STORES = {
     "group",
     "capability",
@@ -77,21 +77,26 @@ def _consensus_heights(cli, client_id):
     return [int(h["revision_height"]) for h in rsp["consensus_state_heights"]]
 
 
-def memiavl_dir(cluster):
+def _memiavl_dir(cluster):
     return cluster.home(0) / "data/memiavl.db"
 
 
 def _memiavl_trees(cluster):
-    return {p.name for p in (memiavl_dir(cluster) / "current").iterdir() if p.is_dir()}
+    return {p.name for p in (_memiavl_dir(cluster) / "current").iterdir() if p.is_dir()}
 
 
 def oldest_memiavl_snapshot(cluster):
     # Skips the "-tmp" dirs memiavl uses while writing or pruning a snapshot.
     names = (
         re.fullmatch(r"snapshot-(\d{20})", p.name)
-        for p in memiavl_dir(cluster).iterdir()
+        for p in _memiavl_dir(cluster).iterdir()
     )
     return min(int(m[1]) for m in names if m)
+
+
+def assert_v9_deleted_trees_present(cluster):
+    missing = V9_DELETED_STORES - _memiavl_trees(cluster)
+    assert not missing, f"node0 memiavl lacks the trees v9 deletes: {missing}"
 
 
 def assert_v9_deleted_trees_dropped(cluster):
@@ -108,8 +113,6 @@ def setup_pre_v9_upgrade(cluster, tmp_path):
     counterparty and show its header update is rejected. The v9 binary signs
     the update, since the v8 CLI cannot parse an ML-DSA-65 key either.
     """
-    missing = V9_DELETED_STORES - _memiavl_trees(cluster)
-    assert not missing, f"node0 memiavl lacks the trees v9 deletes: {missing}"
     cli = _cli(cluster)
     rsp = _ibc_client_tx(
         cli,

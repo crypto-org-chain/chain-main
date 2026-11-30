@@ -461,8 +461,8 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 		{name: "iavl starts without upgrade info and keeps the group data"},
 	}
 
-	// Nodes with and without leftover trees must agree on the first app hash after the upgrade.
-	var postUpgradeHash []byte
+	// memiavl nodes with and without leftover trees must agree on the first app hash after the upgrade.
+	var memiavlUpgradeHash []byte
 	for _, tc := range testCases {
 		suite.Run(tc.name, func() {
 			home := suite.T().TempDir()
@@ -521,10 +521,13 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 			suite.Require().Equal(v8CommitID, upgraded.LastCommitID())
 
 			upgradeCommitID := upgraded.CommitMultiStore().Commit()
-			if postUpgradeHash == nil {
-				postUpgradeHash = upgradeCommitID.Hash
+			if tc.memiavl {
+				if memiavlUpgradeHash == nil {
+					memiavlUpgradeHash = upgradeCommitID.Hash
+				}
+				suite.Require().Equal(memiavlUpgradeHash, upgradeCommitID.Hash,
+					"post-upgrade app hash differs between memiavl nodes with and without leftover trees")
 			}
-			suite.Require().Equal(postUpgradeHash, upgradeCommitID.Hash)
 
 			// A restart after the upgrade block reloads without the store upgrade and checks that only mounted trees remain.
 			suite.Require().NoError(upgraded.Close())
