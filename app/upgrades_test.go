@@ -425,11 +425,18 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 	testCases := []struct {
 		name        string
 		memiavl     bool
+		leftovers   bool
 		upgradeInfo *upgradetypes.Plan
 		skipHeights []int
 		expErr      string
 	}{
-		{name: "memiavl deletes the group store at the upgrade height", memiavl: true, upgradeInfo: v9Plan},
+		{
+			name:        "memiavl deletes the group store and the stores left over from v7 and v8",
+			memiavl:     true,
+			leftovers:   true,
+			upgradeInfo: v9Plan,
+		},
+		{name: "memiavl deletes the group store on a node without leftover stores", memiavl: true, upgradeInfo: v9Plan},
 		{name: "memiavl refuses the group store without upgrade info", memiavl: true, expErr: mismatch},
 		{
 			name:        "memiavl refuses the group store for another plan",
@@ -454,6 +461,8 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 		{name: "iavl starts without upgrade info and keeps the group data"},
 	}
 
+	// Nodes with and without leftover trees must agree on the first app hash after the upgrade.
+	var postUpgradeHash []byte
 	for _, tc := range testCases {
 		suite.Run(tc.name, func() {
 			home := suite.T().TempDir()
@@ -468,6 +477,12 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 			}
 			groupKey := storetypes.NewKVStoreKey(groupStore)
 			v8Store.MountStoreWithDB(groupKey, storetypes.StoreTypeIAVL, nil)
+			if tc.leftovers {
+				// memiavl keeps these trees because v7 and v8 unmounted them without a store upgrade.
+				for _, name := range []string{"capability", "feeibc", "params", "nonfungibletokentransfer"} {
+					v8Store.MountStoreWithDB(storetypes.NewKVStoreKey(name), storetypes.StoreTypeIAVL, nil)
+				}
+			}
 			keys, _, _ := app.StoreKeys()
 			for _, key := range keys {
 				v8Store.MountStoreWithDB(key, storetypes.StoreTypeIAVL, nil)
@@ -505,8 +520,13 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 			// CometBFT compares this with the app hash it stored for the last v8 block.
 			suite.Require().Equal(v8CommitID, upgraded.LastCommitID())
 
-			// A restart after the upgrade block loads without the store upgrade.
-			upgraded.CommitMultiStore().Commit()
+			upgradeCommitID := upgraded.CommitMultiStore().Commit()
+			if postUpgradeHash == nil {
+				postUpgradeHash = upgradeCommitID.Hash
+			}
+			suite.Require().Equal(postUpgradeHash, upgradeCommitID.Hash)
+
+			// A restart after the upgrade block reloads without the store upgrade and checks that only mounted trees remain.
 			suite.Require().NoError(upgraded.Close())
 			restarted := newApp()
 			suite.Require().NoError(restarted.LoadLatestVersion())

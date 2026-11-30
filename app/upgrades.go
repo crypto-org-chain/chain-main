@@ -19,12 +19,7 @@ import (
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 )
 
-const (
-	UpgradeV9PlanName = "v9"
-
-	// x/group was removed in v9; its store key outlives the package.
-	groupStoreKey = "group"
-)
+const UpgradeV9PlanName = "v9"
 
 func EnsureModuleAccountIfExists(ctx sdk.Context, ak authkeeper.AccountKeeper, moduleName string, perms ...string) error {
 	addr := ak.GetModuleAddress(moduleName)
@@ -80,8 +75,10 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 		panic(fmt.Sprintf("failed to read upgrade info from disk %s", err))
 	}
 	if upgradeInfo.Name == UpgradeV9PlanName && !app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
-		// memiavl refuses to load a tree that is no longer mounted, so x/group's store must be deleted.
-		storeUpgrades := storetypes.StoreUpgrades{Deleted: []string{groupStoreKey}}
+		// memiavl refuses unmounted trees: x/group's, and those v7 and v8 unmounted without deleting.
+		storeUpgrades := storetypes.StoreUpgrades{
+			Deleted: []string{"group", "capability", "feeibc", "params", "nonfungibletokentransfer"},
+		}
 		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storeUpgrades))
 	}
 }
