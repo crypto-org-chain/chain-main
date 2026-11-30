@@ -2,12 +2,16 @@ local config = import 'default.jsonnet';
 
 config {
   chaintest+: {
+    local memiavl = super.validators[0]['app-config'].memiavl,
+    // Both nodes run memiavl: mixed memiavl and IAVL nodes diverge on the app hash across these upgrades.
     validators: [validator {
-      'app-config':: super['app-config'],
-      client_config: {
-        'broadcast-mode': 'sync',
+      client_config: { 'broadcast-mode': 'sync' },
+    } for validator in [super.validators[0] {
+      'app-config'+: {
+        // v5 enables versiondb through store.streamers, v6 and later through versiondb.enable.
+        versiondb: { enable: true },
       },
-    } for validator in super.validators],
+    }] + [v { 'app-config'+: { memiavl: memiavl } } for v in super.validators[1:]]],
     genesis+: {
       app_state+: {
         gov: {

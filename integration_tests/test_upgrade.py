@@ -22,7 +22,12 @@ from .test_upgrade_v8 import (
     assert_vesting_filter_active,
     setup_pre_v8_upgrade,
 )
-from .test_upgrade_v9 import assert_v9_mldsa_client_update, setup_pre_v9_upgrade
+from .test_upgrade_v9 import (
+    assert_v9_deleted_trees_dropped,
+    assert_v9_mldsa_client_update,
+    oldest_memiavl_snapshot,
+    setup_pre_v9_upgrade,
+)
 from .utils import (
     approve_proposal,
     assert_expedited_gov_params,
@@ -335,6 +340,13 @@ def test_cosmovisor(cosmovisor_cluster):
     wait_for_block(cluster, target_height + 2, 480)
 
 
+def assert_store_backends(cluster):
+    for i in range(2):
+        current = cluster.home(i) / "data/memiavl.db/current"
+        assert current.is_dir(), f"node{i} must run memiavl"
+    assert (cluster.home(0) / "data/versiondb").is_dir(), "node0 must run versiondb"
+
+
 def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     # test_manual_upgrade(cosmovisor_cluster)
     cluster = cosmovisor_cluster
@@ -350,6 +362,7 @@ def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     time.sleep(5)  # FIXME the port seems still exists for a while after process stopped
     wait_for_port(rpc_port(cluster.config["validators"][0]["base_port"]))
     wait_for_new_blocks(cluster, 1)
+    assert_store_backends(cluster)
 
     cli = cluster.cosmos_cli()
     # v6 upgrade
@@ -417,6 +430,10 @@ def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     )
 
     assert_v6_circuit_is_working(cli, cluster)
+    community = cluster.address("community")
+    # The app may not have committed the latest CometBFT block yet.
+    v6_height = cluster.block_height() - 1
+    v6_balance = cluster.cosmos_cli(i=0).balance(community, height=v6_height)
 
     # v7 upgrade (lands on v7.2.0)
     upgrade(cluster, "v7", summary="Upgrade to v7 with inflation module")
@@ -445,6 +462,12 @@ def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     wait_for_new_blocks(cluster, 2)
     assert_vesting_filter_active(cluster, "permanent-locked-account-post-v9")
     assert_v9_mldsa_client_update(cluster, v9_ctx, tmp_path)
+    assert_v9_deleted_trees_dropped(cluster)
+    # memiavl has pruned v6_height by now, so only versiondb can serve it.
+    assert (
+        oldest_memiavl_snapshot(cluster) > v6_height
+    ), f"memiavl still has a snapshot at or below {v6_height}, so versiondb is untested"
+    assert cluster.cosmos_cli(i=0).balance(community, height=v6_height) == v6_balance
 
 
 def test_cancel_upgrade(cluster):
