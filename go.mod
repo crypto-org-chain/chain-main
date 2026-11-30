@@ -359,8 +359,8 @@ replace (
 	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261127015403-a2a4acb99c6f
 )
 
-// Head of crypto-org-chain/cometbft#97 (unmerged); repin once it merges.
-replace github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261124022659-3712f0f11967
+// Head of the v0.40.x branch of crypto-org-chain/cometbft.
+replace github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261130023410-bd6d32dc10b2
 
 replace (
 	// use cosmos fork of keyring

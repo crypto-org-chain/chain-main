@@ -213,7 +213,7 @@ schema = 3
     version = "v0.0.0-20250429170803-42689b6311bb"
     hash = "sha256-ONv0/mLeHiYi/a/7b6TDdqL/iYYW+/87FtniXoYPOhQ="
   [mod."github.com/cometbft/cometbft"]
-    version = "v0.0.0-20261124022659-3712f0f11967"
+    version = "v0.0.0-20261130023410-bd6d32dc10b2"
     hash = "sha256-7bUxK85JoTvoTcLbab/bI7/oeJOzirxUA3MgeANIeQ0="
     replaced = "github.com/crypto-org-chain/cometbft"
   [mod."github.com/cometbft/cometbft-db"]
