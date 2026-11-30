@@ -352,14 +352,13 @@ require (
 
 replace github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261130023502-b705308ab18a
 
-// Head of the release/v0.55.x-pos branch of crypto-org-chain/cosmos-sdk.
-// store/v2 is a nested module, so it needs its own replace to pick up the fork's snapshot chunk size guard.
+// release/v0.55.x-pos
 replace (
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261127015403-a2a4acb99c6f
 	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261127015403-a2a4acb99c6f
 )
 
-// Head of the v0.40.x branch of crypto-org-chain/cometbft.
+// v0.40.x
 replace github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261130023410-bd6d32dc10b2
 
 replace (
