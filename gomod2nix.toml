@@ -232,11 +232,11 @@ schema = 3
     version = "v1.0.0-beta.5"
     hash = "sha256-Fy/PbsOsd6iq0Njy3DVWK6HqWsogI+MkE8QslHGWyVg="
   [mod."github.com/cosmos/cosmos-sdk"]
-    version = "v0.50.6-0.20261124021306-6139a4db6a92"
-    hash = "sha256-LQEjK8gZd3ibAv0Lzfiu1MSnPoJ6j48MUz1dOsB5Nl0="
+    version = "v0.50.6-0.20261127015403-a2a4acb99c6f"
+    hash = "sha256-P9ly50vyooAS898OlaYlUSlug0v2P6J1WiSW/lVfVUU="
     replaced = "github.com/crypto-org-chain/cosmos-sdk"
   [mod."github.com/cosmos/cosmos-sdk/store/v2"]
-    version = "v2.0.0-20261124021306-6139a4db6a92"
+    version = "v2.0.0-20261127015403-a2a4acb99c6f"
     hash = "sha256-ztrBlw1O7g+S1sawP+/kgJtSLUUg2rQT7mRa6++WHoY="
     replaced = "github.com/crypto-org-chain/cosmos-sdk/store/v2"
   [mod."github.com/cosmos/go-bip39"]

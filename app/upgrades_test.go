@@ -20,11 +20,13 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 
 	"cosmossdk.io/collections"
+	"cosmossdk.io/core/header"
 	"cosmossdk.io/log/v2"
 	"cosmossdk.io/math"
 
 	"github.com/cosmos/cosmos-sdk/baseapp"
 	"github.com/cosmos/cosmos-sdk/client/flags"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
 	"github.com/cosmos/cosmos-sdk/server"
 	storeiavl "github.com/cosmos/cosmos-sdk/store/v2/iavl"
 	"github.com/cosmos/cosmos-sdk/store/v2/prefix"
@@ -205,13 +207,14 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 		grantee         = sdk.AccAddress("grantee_____________")
 		grantExpiration time.Time
 
-		queueMaturity = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
-		queueHeight   = int64(100)
-		delegator     = sdk.AccAddress("delegator___________").String()
-		validatorSrc  = sdk.ValAddress("validator_src_______").String()
-		validatorDst  = sdk.ValAddress("validator_dst_______").String()
-		unbonding     = stakingtypes.DVPair{DelegatorAddress: delegator, ValidatorAddress: validatorSrc}
-		redelegation  = stakingtypes.DVVTriplet{DelegatorAddress: delegator, ValidatorSrcAddress: validatorSrc, ValidatorDstAddress: validatorDst}
+		queueMaturity    = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+		queueHeight      = int64(100)
+		delegator        = sdk.AccAddress("delegator___________").String()
+		validatorSrcAddr = sdk.ValAddress("validator_src_______")
+		validatorSrc     = validatorSrcAddr.String()
+		validatorDst     = sdk.ValAddress("validator_dst_______").String()
+		unbonding        = stakingtypes.DVPair{DelegatorAddress: delegator, ValidatorAddress: validatorSrc}
+		redelegation     = stakingtypes.DVVTriplet{DelegatorAddress: delegator, ValidatorSrcAddress: validatorSrc, ValidatorDstAddress: validatorDst}
 	)
 	// Takes the place of whatever account the fee pool address holds, keeping account numbers unique.
 	baseAccountAtFeePool := func() *authtypes.BaseAccount {
@@ -325,33 +328,34 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 		{
 			name: "staking queue entries written on v8 still mature",
 			malleate: func() {
-				// Raw writes skip the pending-slot index, as the v8 binary did.
+				// Raw writes use the v8 queue layout, so a staking index change that needs a migration fails here.
 				store := suite.ctx.KVStore(suite.app.GetKey(stakingtypes.StoreKey))
 				cdc := suite.app.AppCodec()
 				store.Set(stakingtypes.GetUnbondingDelegationTimeKey(queueMaturity), cdc.MustMarshal(&stakingtypes.DVPairs{Pairs: []stakingtypes.DVPair{unbonding}}))
 				store.Set(stakingtypes.GetRedelegationTimeKey(queueMaturity), cdc.MustMarshal(&stakingtypes.DVVTriplets{Triplets: []stakingtypes.DVVTriplet{redelegation}}))
 				store.Set(stakingtypes.GetValidatorQueueKey(queueMaturity, queueHeight), cdc.MustMarshal(&stakingtypes.ValAddresses{Addresses: []string{validatorSrc}}))
 
-				validatorSlots, err := suite.app.StakingKeeper.GetValidatorQueuePendingSlots(suite.ctx)
+				// The validator queue dequeue looks the validator up, so it must exist and be unbonding.
+				validator, err := stakingtypes.NewValidator(validatorSrc, ed25519.GenPrivKey().PubKey(), stakingtypes.Description{})
 				suite.Require().NoError(err)
-				suite.Require().Empty(validatorSlots)
-				cacheCtx, _ := suite.ctx.CacheContext()
-				unbondings, err := suite.app.StakingKeeper.DequeueAllMatureUBDQueue(cacheCtx, queueMaturity)
-				suite.Require().NoError(err)
-				suite.Require().Empty(unbondings)
-				redelegations, err := suite.app.StakingKeeper.DequeueAllMatureRedelegationQueue(cacheCtx, queueMaturity)
-				suite.Require().NoError(err)
-				suite.Require().Empty(redelegations)
+				validator.Status = stakingtypes.Unbonding
+				validator.UnbondingTime = queueMaturity
+				validator.UnbondingHeight = queueHeight
+				suite.Require().NoError(suite.app.StakingKeeper.SetValidator(suite.ctx, validator))
+				suite.Require().NoError(suite.app.StakingKeeper.Hooks().AfterValidatorCreated(suite.ctx, validatorSrcAddr))
 			},
 			check: func() {
-				validatorSlots, err := suite.app.StakingKeeper.GetValidatorQueuePendingSlots(suite.ctx)
-				suite.Require().NoError(err)
-				suite.Require().Equal([]stakingtypes.TimeHeightQueueSlot{{Time: queueMaturity, Height: queueHeight}}, validatorSlots)
+				// The redelegation dequeue reads the header time and ignores its time argument.
+				matured := suite.ctx.WithBlockHeight(queueHeight).WithBlockTime(queueMaturity).WithHeaderInfo(header.Info{Height: queueHeight, Time: queueMaturity})
+				suite.Require().NoError(suite.app.StakingKeeper.UnbondAllMatureValidators(matured))
+				_, err := suite.app.StakingKeeper.GetValidator(matured, validatorSrcAddr)
+				suite.Require().ErrorIs(err, stakingtypes.ErrNoValidatorFound)
+				suite.Require().False(matured.KVStore(suite.app.GetKey(stakingtypes.StoreKey)).Has(stakingtypes.GetValidatorQueueKey(queueMaturity, queueHeight)))
 
-				unbondings, err := suite.app.StakingKeeper.DequeueAllMatureUBDQueue(suite.ctx, queueMaturity)
+				unbondings, err := suite.app.StakingKeeper.DequeueAllMatureUBDQueue(matured, queueMaturity)
 				suite.Require().NoError(err)
 				suite.Require().Equal([]stakingtypes.DVPair{unbonding}, unbondings)
-				redelegations, err := suite.app.StakingKeeper.DequeueAllMatureRedelegationQueue(suite.ctx, queueMaturity)
+				redelegations, err := suite.app.StakingKeeper.DequeueAllMatureRedelegationQueue(matured, queueMaturity)
 				suite.Require().NoError(err)
 				suite.Require().Equal([]stakingtypes.DVVTriplet{redelegation}, redelegations)
 			},
