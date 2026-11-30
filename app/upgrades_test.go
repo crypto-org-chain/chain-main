@@ -328,7 +328,7 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 		{
 			name: "staking queue entries written on v8 still mature",
 			malleate: func() {
-				// Raw writes use the v8 queue layout, so a staking index change that needs a migration fails here.
+				// Raw writes skip the keeper, so a new index that only a migration fills fails here; key encoding changes are not covered.
 				store := suite.ctx.KVStore(suite.app.GetKey(stakingtypes.StoreKey))
 				cdc := suite.app.AppCodec()
 				store.Set(stakingtypes.GetUnbondingDelegationTimeKey(queueMaturity), cdc.MustMarshal(&stakingtypes.DVPairs{Pairs: []stakingtypes.DVPair{unbonding}}))
@@ -342,7 +342,6 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 				validator.UnbondingTime = queueMaturity
 				validator.UnbondingHeight = queueHeight
 				suite.Require().NoError(suite.app.StakingKeeper.SetValidator(suite.ctx, validator))
-				suite.Require().NoError(suite.app.StakingKeeper.Hooks().AfterValidatorCreated(suite.ctx, validatorSrcAddr))
 			},
 			check: func() {
 				// The redelegation dequeue reads the header time and ignores its time argument.
