@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -14,17 +15,26 @@ from .key_rotation_helpers import (
     maturity,
     new_cons_key,
     rotate_and_apply,
+    rpc,
     set_pub_key_types,
     signing_info,
     wait_for_matured,
 )
-from .utils import ModuleAccount, cluster_fixture, find_log_event_attrs, module_address
+from .tieredrewards_helpers import fund_pool, pool_balance
+from .utils import (
+    ModuleAccount,
+    cluster_fixture,
+    find_log_event_attrs,
+    module_address,
+    wait_for_block_time,
+)
 
 pytestmark = pytest.mark.normal
 
 ROTATOR = 2
 FEE_AMOUNT = 1000000
 FEE = f"{FEE_AMOUNT}basecro"
+TOP_UP_EVENT = "chainmain.tieredrewards.v1.EventBaseRewardsTopUp"
 
 
 @pytest.fixture(scope="module")
@@ -125,3 +135,21 @@ def test_rotate_to_ecdsa(cluster, tmp_path):
         key = new_cons_key(cluster, tmp_path / algo, algo)
         rotated = rotate_and_apply(cluster, key, ROTATOR)
         assert not rotator_jailed(cluster)
+
+
+def topped_up(cluster, height):
+    events = rpc(cluster, "block_results", height=height)["finalize_block_events"]
+    return any(e["type"] == TOP_UP_EVENT for e in events)
+
+
+def test_base_rewards_top_up_across_rotation(cluster, tmp_path):
+    rsp = fund_pool(cluster, "ecosystem", "10cro")
+    assert rsp["code"] == 0, rsp["raw_log"]
+    wait_for_block_time(cluster, cluster.block_time() + timedelta(seconds=21))
+
+    rotated = rotate_and_apply(cluster, new_cons_key(cluster, tmp_path / "new"), ROTATOR)
+
+    apply_height = int(rotated["apply_height"])
+    for height in range(apply_height - 1, apply_height + 3):
+        assert topped_up(cluster, height), f"no base rewards top-up at {height}"
+    assert pool_balance(cluster) > 0, "the pool ran dry, so top-ups may have stopped"
