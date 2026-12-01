@@ -4,6 +4,13 @@ import re
 from pathlib import Path
 
 from .cosmoscli import CosmosCLI
+from .key_rotation_helpers import (
+    MLDSA,
+    NOT_SUPPORTED,
+    assert_rejected,
+    new_cons_key,
+    rotate,
+)
 from .utils import find_log_event_attrs, wait_for_fn
 
 V9_PLAN = "v9"
@@ -130,7 +137,27 @@ def setup_pre_v9_upgrade(cluster, tmp_path):
     assert 'errUnknownField "*crypto.PublicKey": {TagNum: 4' in rsp["raw_log"], rsp
     assert "tx parse error" in rsp["raw_log"], rsp["raw_log"]
     assert _consensus_heights(cli, client_id) == [1]
-    return {"client_id": client_id}
+
+    # a separate keyring, so the v8 CLI never reads a key type it cannot parse
+    mldsa_cli = CosmosCLI(
+        tmp_path / "mldsa-account", cli.node_rpc, chain_id=cli.chain_id, cmd=v9_cmd
+    )
+    mldsa_addr = mldsa_cli.create_account("mldsa", algo=MLDSA)["address"]
+    rsp = cli.transfer(cluster.address(RELAYER), mldsa_addr, "3cro")
+    assert rsp["code"] == 0, rsp["raw_log"]
+    balance = cli.balance(mldsa_addr)
+    # the scratch home has no client.toml, so ask for JSON explicitly
+    rsp = mldsa_cli.transfer(
+        mldsa_addr, cluster.address(RELAYER), "1cro", output="json"
+    )
+    assert rsp["code"] != 0, f"v8 must reject an ML-DSA-65 signed tx, got {rsp}"
+    assert cli.balance(mldsa_addr) == balance
+    return {
+        "client_id": client_id,
+        "mldsa_cli": mldsa_cli,
+        "mldsa_addr": mldsa_addr,
+        "v9_cmd": v9_cmd,
+    }
 
 
 def assert_v9_mldsa_client_update(cluster, ctx, tmp_path):
@@ -146,3 +173,20 @@ def assert_v9_mldsa_client_update(cluster, ctx, tmp_path):
     rsp = _update_mldsa_client(cli, client_id, tmp_path)
     assert rsp["code"] == 0, rsp["raw_log"]
     assert _consensus_heights(cli, client_id) == [1, 2]
+
+
+def assert_v9_mldsa_defaults(cluster, ctx, tmp_path):
+    """After v9, ML-DSA-65 account keys work at once, while consensus keys stay
+    ed25519-only until governance adds ml_dsa_65 to pub_key_types."""
+    cli = _cli(cluster, ctx["v9_cmd"])
+    assert cli.query_params("consensus")["validator"]["pub_key_types"] == ["ed25519"]
+    assert str(cli.query_params("auth")["sig_verify_cost_mldsa65"]) == "750"
+
+    to = cluster.address(RELAYER)
+    before = cli.balance(to)
+    rsp = ctx["mldsa_cli"].transfer(ctx["mldsa_addr"], to, "1cro", output="json")
+    assert rsp["code"] == 0, rsp["raw_log"]
+    assert cli.balance(to) == before + 100000000
+
+    key = new_cons_key(cluster, tmp_path / "mldsa-consensus", MLDSA, cli=cli)
+    assert_rejected(rotate(cluster, key, 0, cli=cli), NOT_SUPPORTED)

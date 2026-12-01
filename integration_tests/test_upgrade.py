@@ -26,6 +26,7 @@ from .test_upgrade_v9 import (
     assert_v9_deleted_trees_dropped,
     assert_v9_deleted_trees_present,
     assert_v9_mldsa_client_update,
+    assert_v9_mldsa_defaults,
     oldest_memiavl_snapshot,
     setup_pre_v9_upgrade,
 )
@@ -464,6 +465,7 @@ def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     wait_for_new_blocks(cluster, 2)
     assert_vesting_filter_active(cluster, "permanent-locked-account-post-v9")
     assert_v9_mldsa_client_update(cluster, v9_ctx, tmp_path)
+    assert_v9_mldsa_defaults(cluster, v9_ctx, tmp_path)
     assert_v9_deleted_trees_dropped(cluster)
     # memiavl has pruned v6_height by now, so only versiondb can serve it.
     assert (

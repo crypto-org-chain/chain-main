@@ -10,6 +10,13 @@ import requests
 from pystarport import cluster, cosmoscli
 
 
+def loads_tx_output(out):
+    "parse a tx response, skipping the gas estimate printed before it by --gas auto"
+    if isinstance(out, bytes):
+        out = out.decode()
+    return json.loads(out[out.index("{") :])
+
+
 class CosmosCLI(cosmoscli.CosmosCLI):
     def _event_query_tx_for_with_retry(self, txhash, attempts=3):
         for attempt in range(attempts):
@@ -63,7 +70,7 @@ class CosmosCLI(cosmoscli.CosmosCLI):
             **kwargs,
         )
         if wait_tx:
-            rsp = json.loads(rsp)
+            rsp = loads_tx_output(rsp)
             rsp = self._event_query_tx_for_with_retry(rsp["txhash"])
         return rsp
 
@@ -264,7 +271,7 @@ class CosmosCLI(cosmoscli.CosmosCLI):
             "chain_id": self.chain_id,
             "node": self.node_rpc,
         }
-        rsp = json.loads(
+        rsp = loads_tx_output(
             self.raw(
                 "tx",
                 "bank",
