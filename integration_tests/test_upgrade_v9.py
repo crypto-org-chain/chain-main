@@ -1,7 +1,11 @@
 import base64
 import json
 import re
+from datetime import timedelta
 from pathlib import Path
+
+import requests
+from dateutil.parser import isoparse
 
 from .cosmoscli import CosmosCLI
 from .key_rotation_helpers import (
@@ -12,7 +16,26 @@ from .key_rotation_helpers import (
     new_cons_key,
     rotate,
 )
-from .utils import find_log_event_attrs, wait_for_fn
+from .tieredrewards_helpers import (
+    DENOM,
+    GAS_ALLOWANCE,
+    claim_rewards,
+    get_node_validator_addr,
+    lock_tier,
+    query_position,
+    query_positions_by_owner,
+    query_tiers,
+    tier_undelegate,
+    trigger_exit,
+    withdraw,
+)
+from .utils import (
+    create_new_address,
+    find_log_event_attrs,
+    wait_for_block_time,
+    wait_for_fn,
+    wait_for_new_blocks,
+)
 
 V9_PLAN = "v9"
 # Matches the v9 StoreUpgrades in app/upgrades.go.
@@ -193,3 +216,88 @@ def assert_v9_mldsa_defaults(cluster, ctx, tmp_path):
 
     key = new_cons_key(cluster, tmp_path / "mldsa-consensus", MLDSA, cli=cli)
     assert_rejected(rotate(cluster, key, 0, cli=cli), NOT_SUPPORTED)
+
+
+def _position(cluster, pos_id):
+    rsp = query_position(cluster, pos_id)
+    return rsp.get("position") or rsp
+
+
+def setup_pre_v9_tier_positions(cluster):
+    """On the v8 binary, open one held position and one with its exit already
+    triggered, so both cross the v9 store and staking migrations."""
+    val_addr = get_node_validator_addr(cluster)
+    tier = query_tiers(cluster)["tiers"][0]
+    lock_amount = int(tier["min_lock_amount"])
+    owner = create_new_address(cluster, "pre-v9-tier-owner")
+    rsp = cluster.transfer(
+        cluster.address("signer1"),
+        owner,
+        f"{2 * (lock_amount + GAS_ALLOWANCE)}{DENOM}",
+    )
+    assert rsp["code"] == 0, rsp["raw_log"]
+    wait_for_new_blocks(cluster, 1)
+
+    rsp = lock_tier(cluster, owner, tier["id"], lock_amount, val_addr)
+    assert rsp["code"] == 0, rsp["raw_log"]
+    rsp = lock_tier(
+        cluster, owner, tier["id"], lock_amount, val_addr, trigger_exit=True
+    )
+    assert rsp["code"] == 0, rsp["raw_log"]
+
+    positions = query_positions_by_owner(cluster, owner)["positions"]
+    held, exiting = sorted(int(p["id"]) for p in positions)
+    assert _position(cluster, exiting)["exit_unlock_at"], positions
+    return {
+        "owner": owner,
+        "lock_amount": lock_amount,
+        "held": held,
+        "exiting": exiting,
+        "delegators": {
+            pid: _position(cluster, pid)["delegator_address"] for pid in (held, exiting)
+        },
+    }
+
+
+def assert_v9_pre_upgrade_positions_lifecycle(cluster, ctx):
+    """Positions opened on v8 keep their delegator accounts and can claim,
+    trigger exit, undelegate and withdraw on v9."""
+    owner, held, exiting = ctx["owner"], ctx["held"], ctx["exiting"]
+    for pid, delegator in ctx["delegators"].items():
+        assert _position(cluster, pid)["delegator_address"] == delegator
+
+    rsp = claim_rewards(cluster, owner, held)
+    assert rsp["code"] == 0, rsp["raw_log"]
+
+    rsp = trigger_exit(cluster, owner, held)
+    assert rsp["code"] == 0, rsp["raw_log"]
+    unlock_at = max(
+        isoparse(_position(cluster, pid)["exit_unlock_at"]) for pid in (held, exiting)
+    )
+    wait_for_block_time(cluster, unlock_at)
+    wait_for_new_blocks(cluster, 1)
+
+    completions = []
+    for pid in (held, exiting):
+        rsp = tier_undelegate(cluster, owner, pid)
+        assert rsp["code"] == 0, rsp["raw_log"]
+        attrs = find_log_event_attrs(
+            rsp["events"],
+            "chainmain.tieredrewards.v1.EventPositionUndelegated",
+            lambda attrs: "completion_time" in attrs,
+        )
+        completions.append(isoparse(attrs["completion_time"].strip('"')))
+    wait_for_block_time(cluster, max(completions) + timedelta(seconds=1))
+    wait_for_new_blocks(cluster, 1)
+
+    for pid in (held, exiting):
+        before = cluster.balance(owner, denom=DENOM)
+        rsp = withdraw(cluster, owner, pid)
+        assert rsp["code"] == 0, rsp["raw_log"]
+        after = cluster.balance(owner, denom=DENOM)
+        assert after >= before + ctx["lock_amount"] - GAS_ALLOWANCE, (before, after)
+        try:
+            query_position(cluster, pid)
+            assert False, f"position {pid} should be deleted after withdraw"
+        except requests.HTTPError as exc:
+            assert "not found" in exc.response.text.lower()
