@@ -147,7 +147,8 @@ def test_base_rewards_top_up_across_rotation(cluster, tmp_path):
     assert rsp["code"] == 0, rsp["raw_log"]
     wait_for_block_time(cluster, cluster.block_time() + timedelta(seconds=21))
 
-    rotated = rotate_and_apply(cluster, new_cons_key(cluster, tmp_path / "new"), ROTATOR)
+    new = new_cons_key(cluster, tmp_path / "new")
+    rotated = rotate_and_apply(cluster, new, ROTATOR)
 
     apply_height = int(rotated["apply_height"])
     for height in range(apply_height - 1, apply_height + 3):
