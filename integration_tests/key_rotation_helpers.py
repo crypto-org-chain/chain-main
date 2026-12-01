@@ -22,6 +22,8 @@ from .utils import (
 )
 
 MLDSA = "ml_dsa_65"
+# an ML-DSA account's first tx stores its 1952-byte public key, over the CLI default gas
+MLDSA_GAS = 400000
 NOT_SUPPORTED = "validator pubkey type is not supported"
 MSG_UPDATE_CONSENSUS_PARAMS = "/cosmos.consensus.v1.MsgUpdateParams"
 

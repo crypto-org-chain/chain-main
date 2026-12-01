@@ -10,6 +10,7 @@ import pytest
 from .cosmoscli import CosmosCLI
 from .key_rotation_helpers import (
     MLDSA,
+    MLDSA_GAS,
     NOT_SUPPORTED,
     assert_rejected,
     comet_validator_set,
@@ -55,8 +56,6 @@ EQUIVOCATOR = 3
 CHECKED_BLOCKS = 5
 CRO = 100000000
 FEE = 1000
-# storing the 1952-byte public key on the first tx exceeds the CLI default of 200000
-MLDSA_GAS = 400000
 DEFAULT_GAS = 200000
 UNBONDING = timedelta(seconds=10)
 
@@ -372,7 +371,7 @@ def test_account_mldsa_authz(cluster, tmp_path):
     granter_before = cluster.balance(granter)
     msg = cluster.transfer(granter, to, "1cro", generate_only=True)
     tx_file = write_json(tmp_path / "exec.json", msg)
-    rsp = cluster.tx("authz", "exec", str(tx_file), from_=grantee, gas=400000)
+    rsp = cluster.tx("authz", "exec", str(tx_file), from_=grantee, gas=MLDSA_GAS)
     assert rsp["code"] == 0, rsp["raw_log"]
     assert cluster.balance(to) == before + CRO
     assert cluster.balance(granter) == granter_before - CRO

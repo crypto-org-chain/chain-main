@@ -6,6 +6,7 @@ from pathlib import Path
 from .cosmoscli import CosmosCLI
 from .key_rotation_helpers import (
     MLDSA,
+    MLDSA_GAS,
     NOT_SUPPORTED,
     assert_rejected,
     new_cons_key,
@@ -184,7 +185,9 @@ def assert_v9_mldsa_defaults(cluster, ctx, tmp_path):
 
     to = cluster.address(RELAYER)
     before = cli.balance(to)
-    rsp = ctx["mldsa_cli"].transfer(ctx["mldsa_addr"], to, "1cro", output="json")
+    rsp = ctx["mldsa_cli"].transfer(
+        ctx["mldsa_addr"], to, "1cro", output="json", gas=MLDSA_GAS
+    )
     assert rsp["code"] == 0, rsp["raw_log"]
     assert cli.balance(to) == before + 100000000
 
