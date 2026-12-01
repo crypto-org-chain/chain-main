@@ -68,7 +68,7 @@ func TestExportAppStateAndValidators(t *testing.T) {
 				baseapp.SetChainID(testutil.ChainID),
 			)
 			lastHeight := chainApp2.LastBlockHeight()
-			require.GreaterOrEqual(t, lastHeight, int64(2))
+			require.GreaterOrEqual(t, lastHeight, stakingtypes.ConsensusUpdateDelay, "lastHeight+1 must reach 1+delay, or an export without the height reset would also pass")
 
 			// The export reads the check state, so a rotation written there is pending in the exported state.
 			ctx := chainApp2.NewContext(true).WithBlockHeader(tmproto.Header{Height: lastHeight, Time: time.Now().UTC()})
@@ -92,6 +92,10 @@ func TestExportAppStateAndValidators(t *testing.T) {
 			rotation := stakingGenesis.PendingConsensusKeyRotations[0]
 			require.Equal(t, validators[0].GetOperator(), rotation.ValidatorAddress)
 			require.Equal(t, tc.expApplyHeight(lastHeight), rotation.ApplyHeight)
+
+			// CometBFT must start with the old key, since the restarted chain re-sends the rotation's validator update.
+			require.Len(t, exported.Validators, 1)
+			require.Equal(t, oldPubKey.Bytes(), exported.Validators[0].PubKey.Bytes())
 		})
 	}
 }

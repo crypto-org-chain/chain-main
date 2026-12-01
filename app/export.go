@@ -33,6 +33,8 @@ func (app *ChainApp) ExportAppStateAndValidators(
 		if err != nil {
 			return servertypes.ExportedApp{}, err
 		}
+		// Staking derives genesis keys and rotation apply heights from the context height; match a restart at height 1.
+		ctx = ctx.WithBlockHeight(height)
 	}
 
 	genState, err := app.ModuleManager.ExportGenesisForModules(ctx, app.appCodec, modulesToExport)
@@ -236,11 +238,6 @@ func (app *ChainApp) prepForZeroHeightGenesis(ctx sdk.Context, jailAllowedAddrs 
 	}
 
 	if _, err := app.StakingKeeper.ApplyAndReturnValidatorSetUpdates(ctx); err != nil {
-		return err
-	}
-
-	// The restarted chain must send CometBFT the validator update again before a pending rotation is applied.
-	if err := app.StakingKeeper.PrepareConsKeyRotationsForZeroHeightExport(ctx); err != nil {
 		return err
 	}
 
