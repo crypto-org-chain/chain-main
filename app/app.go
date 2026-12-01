@@ -267,6 +267,9 @@ func New(
 	chainId := cast.ToString(appOpts.Get(flags.FlagChainID))
 	baseAppOptions = memiavlstore.SetupMemIAVL(logger, homePath, appOpts, false, false, cacheSize, chainId, baseAppOptions)
 	// NOTE we use custom transaction decoder that supports the sdk.Tx interface instead of sdk.StdTx
+	// SDK v0.54+ disables the block gas meter by default; keep it on as in v8, since with
+	// NoOpMempool the default ProcessProposal accepts any block and the meter alone enforces max_gas.
+	baseAppOptions = append(baseAppOptions, baseapp.EnableBlockGasMeter())
 	// Setup Mempool and Proposal Handlers
 	baseAppOptions = append(baseAppOptions, func(app *baseapp.BaseApp) {
 		mempool := mempool.NoOpMempool{}
