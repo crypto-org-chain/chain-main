@@ -25,10 +25,12 @@ from .test_upgrade_v8 import (
 from .test_upgrade_v9 import (
     assert_v9_deleted_trees_dropped,
     assert_v9_deleted_trees_present,
+    assert_v9_localhost_transfers,
     assert_v9_mldsa_client_update,
     assert_v9_mldsa_defaults,
     assert_v9_pre_upgrade_positions_lifecycle,
     oldest_memiavl_snapshot,
+    setup_pre_v9_localhost_transfers,
     setup_pre_v9_tier_positions,
     setup_pre_v9_upgrade,
 )
@@ -476,6 +478,7 @@ def test_manual_upgrade_all(cosmovisor_cluster, store_backend, tmp_path):
         assert_v9_deleted_trees_present(cluster)
     v9_ctx = setup_pre_v9_upgrade(cluster, tmp_path)
     v9_tier_ctx = setup_pre_v9_tier_positions(cluster)
+    v9_ibc_ctx = setup_pre_v9_localhost_transfers(cluster)
     upgrade(cluster, "v9", summary="v9 Cosmos SDK v0.55 and CometBFT v0.40")
     status = cluster.status()
     node_info = status.get("NodeInfo") or status.get("node_info")
@@ -486,6 +489,7 @@ def test_manual_upgrade_all(cosmovisor_cluster, store_backend, tmp_path):
     assert_v9_mldsa_client_update(cluster, v9_ctx, tmp_path)
     assert_v9_mldsa_defaults(cluster, v9_ctx, tmp_path)
     assert_v9_pre_upgrade_positions_lifecycle(cluster, v9_tier_ctx)
+    assert_v9_localhost_transfers(cluster, v9_ibc_ctx)
     if memiavl:
         assert_v9_deleted_trees_dropped(cluster)
         # memiavl has pruned v6_height by now, so only versiondb can serve it.

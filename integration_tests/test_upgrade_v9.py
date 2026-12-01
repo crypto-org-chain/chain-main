@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import re
 from datetime import timedelta
@@ -50,6 +51,11 @@ V9_DELETED_STORES = {
 # height 1-1 and a header at 1-2 signed by two ML-DSA-65 validators.
 MLDSA_FIXTURES = Path(__file__).parent / "data/mldsa65"
 RELAYER = "community"
+# ibc-go's 09-localhost accepts this sentinel in place of a proof.
+LOCALHOST_PROOF = base64.b64encode(b"\x01").decode()
+ZERO_HEIGHT = {"revision_number": "0", "revision_height": "0"}
+TRANSFER_PORT = "transfer"
+ICS20_VERSION = "ics20-1"
 
 
 def _cli(cluster, cmd=None):
@@ -91,6 +97,206 @@ def _update_mldsa_client(cli, client_id, tmp_path, tamper=False):
     path = tmp_path / ("header_tampered.json" if tamper else "header.json")
     path.write_text(json.dumps(header))
     return _ibc_client_tx(cli, "update", client_id, str(path))
+
+
+def _event_attrs(rsp, ev_type, cond=None):
+    attrs = find_log_event_attrs(rsp["events"], ev_type, cond)
+    assert attrs is not None, f"no {ev_type} event in {rsp['events']}"
+    return attrs
+
+
+def _relayer_tx(cluster, *msgs, check=True):
+    cli = _cli(cluster)
+    signer = cluster.address(RELAYER)
+    tx = {
+        "body": {
+            "messages": [msg | {"signer": signer} for msg in msgs],
+            "memo": "",
+            "timeout_height": "0",
+            "extension_options": [],
+            "non_critical_extension_options": [],
+        },
+        "auth_info": {
+            "signer_infos": [],
+            "fee": {"amount": [], "gas_limit": "1000000"},
+        },
+        "signatures": [],
+    }
+    rsp = cli.broadcast_tx_json(cli.sign_tx_json(tx, signer))
+    if check:
+        assert rsp["code"] == 0, rsp["raw_log"]
+    return rsp
+
+
+def _localhost_channel_end(state, counterparty_channel=""):
+    return {
+        "state": state,
+        "ordering": "ORDER_UNORDERED",
+        "counterparty": {"port_id": TRANSFER_PORT, "channel_id": counterparty_channel},
+        "connection_hops": ["connection-localhost"],
+        "version": ICS20_VERSION,
+    }
+
+
+def _open_localhost_transfer_channels(cluster):
+    rsp = _relayer_tx(
+        cluster,
+        {
+            "@type": "/ibc.core.channel.v1.MsgChannelOpenInit",
+            "port_id": TRANSFER_PORT,
+            "channel": _localhost_channel_end("STATE_INIT"),
+        },
+    )
+    src = _event_attrs(rsp, "channel_open_init")["channel_id"]
+    rsp = _relayer_tx(
+        cluster,
+        {
+            "@type": "/ibc.core.channel.v1.MsgChannelOpenTry",
+            "port_id": TRANSFER_PORT,
+            "channel": _localhost_channel_end("STATE_TRYOPEN", src),
+            "counterparty_version": ICS20_VERSION,
+            "proof_init": LOCALHOST_PROOF,
+            "proof_height": ZERO_HEIGHT,
+        },
+    )
+    dst = _event_attrs(rsp, "channel_open_try")["channel_id"]
+    _relayer_tx(
+        cluster,
+        {
+            "@type": "/ibc.core.channel.v1.MsgChannelOpenAck",
+            "port_id": TRANSFER_PORT,
+            "channel_id": src,
+            "counterparty_channel_id": dst,
+            "counterparty_version": ICS20_VERSION,
+            "proof_try": LOCALHOST_PROOF,
+            "proof_height": ZERO_HEIGHT,
+        },
+        {
+            "@type": "/ibc.core.channel.v1.MsgChannelOpenConfirm",
+            "port_id": TRANSFER_PORT,
+            "channel_id": dst,
+            "proof_ack": LOCALHOST_PROOF,
+            "proof_height": ZERO_HEIGHT,
+        },
+    )
+    return src, dst
+
+
+def _ibc_transfer(cluster, sender, receiver, amount, channel):
+    rsp = _cli(cluster).ibc_transfer(sender, receiver, amount, channel, 0)
+    assert rsp["code"] == 0, rsp["raw_log"]
+    ev = _event_attrs(rsp, "send_packet")
+    revision, height = ev["packet_timeout_height"].split("-")
+    return {
+        "sequence": ev["packet_sequence"],
+        "source_port": ev["packet_src_port"],
+        "source_channel": ev["packet_src_channel"],
+        "destination_port": ev["packet_dst_port"],
+        "destination_channel": ev["packet_dst_channel"],
+        "data": base64.b64encode(bytes.fromhex(ev["packet_data_hex"])).decode(),
+        "timeout_height": {"revision_number": revision, "revision_height": height},
+        "timeout_timestamp": ev["packet_timeout_timestamp"],
+    }
+
+
+def _recv_packet_msg(packet):
+    return {
+        "@type": "/ibc.core.channel.v1.MsgRecvPacket",
+        "packet": packet,
+        "proof_commitment": LOCALHOST_PROOF,
+        "proof_height": ZERO_HEIGHT,
+    }
+
+
+def _recv_localhost_packet(cluster, packet):
+    rsp = _relayer_tx(cluster, _recv_packet_msg(packet))
+    ack = bytes.fromhex(_event_attrs(rsp, "write_acknowledgement")["packet_ack_hex"])
+    assert "result" in json.loads(ack), ack
+    return ack
+
+
+def _ack_localhost_packet(cluster, packet, ack):
+    _relayer_tx(
+        cluster,
+        {
+            "@type": "/ibc.core.channel.v1.MsgAcknowledgement",
+            "packet": packet,
+            "acknowledgement": base64.b64encode(ack).decode(),
+            "proof_acked": LOCALHOST_PROOF,
+            "proof_height": ZERO_HEIGHT,
+        },
+    )
+
+
+def _relay_localhost_packet(cluster, packet):
+    _ack_localhost_packet(cluster, packet, _recv_localhost_packet(cluster, packet))
+
+
+def _total_escrow(cluster, denom):
+    cli = _cli(cluster)
+    rsp = json.loads(
+        cli.raw(
+            "query",
+            "ibc-transfer",
+            "total-escrow",
+            denom,
+            node=cli.node_rpc,
+            output="json",
+        )
+    )
+    return int(rsp["amount"]["amount"])
+
+
+def setup_pre_v9_localhost_transfers(cluster):
+    """On v8, open a 09-localhost transfer channel pair and leave packets mid-flight."""
+    src, dst = _open_localhost_transfer_channels(cluster)
+    sender = cluster.address("signer1")
+    receiver = create_new_address(cluster, "pre-v9-ibc-receiver")
+    trace = f"{TRANSFER_PORT}/{dst}/{DENOM}"
+    voucher = "ibc/" + hashlib.sha256(trace.encode()).hexdigest().upper()
+
+    escrow = _total_escrow(cluster, DENOM)
+
+    received = _ibc_transfer(cluster, sender, receiver, f"1000{DENOM}", src)
+    ack = _recv_localhost_packet(cluster, received)
+    assert cluster.balance(receiver, denom=voucher) == 1000
+    unrelayed = _ibc_transfer(cluster, sender, receiver, f"2000{DENOM}", src)
+    assert _total_escrow(cluster, DENOM) == escrow + 3000
+    return {
+        "dst": dst,
+        "sender": sender,
+        "receiver": receiver,
+        "trace": trace,
+        "voucher": voucher,
+        "escrow": escrow,
+        "received": received,
+        "ack": ack,
+        "unrelayed": unrelayed,
+    }
+
+
+def assert_v9_localhost_transfers(cluster, ctx):
+    """On v9, v8 packets finish relaying and the vouchers return to release escrow."""
+    cli = _cli(cluster)
+    sender, receiver, voucher = ctx["sender"], ctx["receiver"], ctx["voucher"]
+    # Unacked, so the commitment proof passes and only the v8 receipt rejects it.
+    rsp = _relayer_tx(cluster, _recv_packet_msg(ctx["received"]), check=False)
+    assert "packet messages are redundant" in rsp["raw_log"], rsp
+    _ack_localhost_packet(cluster, ctx["received"], ctx["ack"])
+    _relay_localhost_packet(cluster, ctx["unrelayed"])
+    assert cluster.balance(receiver, denom=voucher) == 3000
+    assert cli.ibc_denom_trace(ctx["trace"], cli.node_rpc) == {
+        "base": DENOM,
+        "trace": [{"port_id": TRANSFER_PORT, "channel_id": ctx["dst"]}],
+    }
+
+    before = cluster.balance(sender, denom=DENOM)
+    _relay_localhost_packet(
+        cluster, _ibc_transfer(cluster, receiver, sender, f"3000{voucher}", ctx["dst"])
+    )
+    assert cluster.balance(receiver, denom=voucher) == 0
+    assert cluster.balance(sender, denom=DENOM) == before + 3000
+    assert _total_escrow(cluster, DENOM) == ctx["escrow"]
 
 
 def _consensus_heights(cli, client_id):
@@ -152,7 +358,7 @@ def setup_pre_v9_upgrade(cluster, tmp_path):
         str(MLDSA_FIXTURES / "consensus_state.json"),
     )
     assert rsp["code"] == 0, rsp["raw_log"]
-    client_id = find_log_event_attrs(rsp["events"], "create_client")["client_id"]
+    client_id = _event_attrs(rsp, "create_client")["client_id"]
 
     v9_cmd = cluster.data_root / f"cosmovisor/upgrades/{V9_PLAN}/bin/chain-maind"
     rsp = _update_mldsa_client(_cli(cluster, v9_cmd), client_id, tmp_path)
@@ -281,8 +487,8 @@ def assert_v9_pre_upgrade_positions_lifecycle(cluster, ctx):
     for pid in (held, exiting):
         rsp = tier_undelegate(cluster, owner, pid)
         assert rsp["code"] == 0, rsp["raw_log"]
-        attrs = find_log_event_attrs(
-            rsp["events"],
+        attrs = _event_attrs(
+            rsp,
             "chainmain.tieredrewards.v1.EventPositionUndelegated",
             lambda attrs: "completion_time" in attrs,
         )

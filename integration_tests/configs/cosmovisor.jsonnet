@@ -30,6 +30,13 @@ config {
             ],
           },
         },
+        // The oldest binary's genesis turns IBC transfers off; mainnet has them on.
+        transfer: {
+          params: {
+            send_enabled: true,
+            receive_enabled: true,
+          },
+        },
       },
     },
   },
