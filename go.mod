@@ -164,7 +164,7 @@ require (
 	github.com/kr/pretty v0.3.1 // indirect
 	github.com/kr/text v0.2.0 // indirect
 	github.com/ledgerwatch/erigon-lib v0.0.0-20230210071639-db0e7ed11263 // indirect
-	github.com/lfdt-ibc/ibc-go/v11 v11.2.1-rc.2
+	github.com/lfdt-ibc/ibc-go/v11 v11.2.0
 	github.com/lib/pq v1.12.3 // indirect
 	github.com/manifoldco/promptui v0.9.0 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
@@ -361,8 +361,8 @@ replace (
 // v0.40.x
 replace github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261130023410-bd6d32dc10b2
 
-// jt/v11.2.x-sdk-v0.55: release/v11.2.x on SDK v0.55, without main's channel v11 store migration and transfer aliasing
-replace github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.0.0-20261201155307-16a518408e5f
+// v11.2.0 on SDK v0.55, without main's channel v11 store migration and transfer aliasing
+replace github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.2.0-sdk-v0.55
 
 replace (
 	// use cosmos fork of keyring

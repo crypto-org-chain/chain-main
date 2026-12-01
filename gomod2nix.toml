@@ -508,7 +508,7 @@ schema = 3
     version = "v0.0.0-20230210071639-db0e7ed11263"
     hash = "sha256-SKFGLsJV6G4xIQ5IU+qq9EY3v0/I8B/CTMcDOhXGfc4="
   [mod."github.com/lfdt-ibc/ibc-go/v11"]
-    version = "v11.0.0-20261201155307-16a518408e5f"
+    version = "v11.2.0-sdk-v0.55"
     hash = "sha256-vMd4zeSIw5JPCoE0+X37VWGxq7DefusoPoQpQLnGm/g="
     replaced = "github.com/crypto-org-chain/ibc-go/v11"
   [mod."github.com/lib/pq"]
