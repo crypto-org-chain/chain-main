@@ -3,7 +3,7 @@ local config = import 'default.jsonnet';
 config {
   chaintest+: {
     local memiavl = super.validators[0]['app-config'].memiavl,
-    // Both nodes run memiavl: mixed memiavl and IAVL nodes diverge on the app hash across these upgrades.
+    // Both nodes run memiavl: before v9 it hashed the trees v7 and v8 unmounted, so mixed nodes split at v7.
     validators: [validator {
       client_config: { 'broadcast-mode': 'sync' },
     } for validator in [super.validators[0] {

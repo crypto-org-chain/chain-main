@@ -270,14 +270,26 @@ def get_proposal_id_legacy(rsp, msg=",/cosmos.gov.v1.MsgExecLegacyContent"):
     return ev["proposal_id"]
 
 
+MEMIAVL = "memiavl"
+COSMOVISOR_CONFIGS = {
+    MEMIAVL: "cosmovisor.jsonnet",
+    "iavl": "cosmovisor-iavl.jsonnet",
+}
+
+
+@pytest.fixture
+def store_backend(request):
+    return getattr(request, "param", MEMIAVL)
+
+
 # use function scope to re-initialize for each test case
 @pytest.fixture(scope="function")
-def cosmovisor_cluster(worker_index, pytestconfig, tmp_path_factory):
+def cosmovisor_cluster(worker_index, pytestconfig, tmp_path_factory, store_backend):
     "override cluster fixture for this test module"
     data = tmp_path_factory.mktemp("data")
     init_cosmovisor(data)
     yield from cluster_fixture(
-        Path(__file__).parent / "configs/cosmovisor.jsonnet",
+        Path(__file__).parent / "configs" / COSMOVISOR_CONFIGS[store_backend],
         worker_index,
         data,
         post_init=post_init,
@@ -344,16 +356,19 @@ def test_cosmovisor(cosmovisor_cluster):
     wait_for_block(cluster, target_height + 2, 480)
 
 
-def assert_store_backends(cluster):
+def assert_store_backends(cluster, memiavl):
+    want = "memiavl" if memiavl else "IAVL"
     for i in range(2):
         current = cluster.home(i) / "data/memiavl.db/current"
-        assert current.is_dir(), f"node{i} must run memiavl"
-    assert (cluster.home(0) / "data/versiondb").is_dir(), "node0 must run versiondb"
+        assert current.is_dir() == memiavl, f"node{i} must run {want}"
+    versiondb = (cluster.home(0) / "data/versiondb").is_dir()
+    assert versiondb == memiavl, f"node0 must {'' if memiavl else 'not '}run versiondb"
 
 
-def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
-    # test_manual_upgrade(cosmovisor_cluster)
+@pytest.mark.parametrize("store_backend", COSMOVISOR_CONFIGS, indirect=True)
+def test_manual_upgrade_all(cosmovisor_cluster, store_backend, tmp_path):
     cluster = cosmovisor_cluster
+    memiavl = store_backend == MEMIAVL
     edit_chain_program(
         cluster.chain_id,
         cluster.data_dir / SUPERVISOR_CONFIG_FILE,
@@ -366,7 +381,7 @@ def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     time.sleep(5)  # FIXME the port seems still exists for a while after process stopped
     wait_for_port(rpc_port(cluster.config["validators"][0]["base_port"]))
     wait_for_new_blocks(cluster, 1)
-    assert_store_backends(cluster)
+    assert_store_backends(cluster, memiavl)
 
     cli = cluster.cosmos_cli()
     # v6 upgrade
@@ -457,7 +472,8 @@ def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     assert_vesting_filter_active(cluster, "permanent-locked-account-post-upgrade")
 
     # v9 upgrade
-    assert_v9_deleted_trees_present(cluster)
+    if memiavl:
+        assert_v9_deleted_trees_present(cluster)
     v9_ctx = setup_pre_v9_upgrade(cluster, tmp_path)
     v9_tier_ctx = setup_pre_v9_tier_positions(cluster)
     upgrade(cluster, "v9", summary="v9 Cosmos SDK v0.55 and CometBFT v0.40")
@@ -470,11 +486,12 @@ def test_manual_upgrade_all(cosmovisor_cluster, tmp_path):
     assert_v9_mldsa_client_update(cluster, v9_ctx, tmp_path)
     assert_v9_mldsa_defaults(cluster, v9_ctx, tmp_path)
     assert_v9_pre_upgrade_positions_lifecycle(cluster, v9_tier_ctx)
-    assert_v9_deleted_trees_dropped(cluster)
-    # memiavl has pruned v6_height by now, so only versiondb can serve it.
-    assert (
-        oldest_memiavl_snapshot(cluster) > v6_height
-    ), f"memiavl still has a snapshot at or below {v6_height}, so versiondb is untested"
+    if memiavl:
+        assert_v9_deleted_trees_dropped(cluster)
+        # memiavl has pruned v6_height by now, so only versiondb can serve it.
+        assert (
+            oldest_memiavl_snapshot(cluster) > v6_height
+        ), f"memiavl still serves height {v6_height}, so versiondb is untested"
     assert cluster.cosmos_cli(i=0).balance(community, height=v6_height) == v6_balance
 
 

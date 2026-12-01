@@ -430,13 +430,13 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 		skipHeights []int
 		expErr      string
 	}{
+		{name: "memiavl deletes the group store on a node without leftover stores", memiavl: true, upgradeInfo: v9Plan},
 		{
 			name:        "memiavl deletes the group store and the stores left over from v7 and v8",
 			memiavl:     true,
 			leftovers:   true,
 			upgradeInfo: v9Plan,
 		},
-		{name: "memiavl deletes the group store on a node without leftover stores", memiavl: true, upgradeInfo: v9Plan},
 		{name: "memiavl refuses the group store without upgrade info", memiavl: true, expErr: mismatch},
 		{
 			name:        "memiavl refuses the group store for another plan",
@@ -461,8 +461,8 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 		{name: "iavl starts without upgrade info and keeps the group data"},
 	}
 
-	// memiavl nodes with and without leftover trees must agree on the first app hash after the upgrade.
-	var memiavlUpgradeHash []byte
+	// Leftover trees split memiavl from IAVL from v7 on; every node must agree on the first app hash after the upgrade.
+	var v8Hash, upgradeHash []byte
 	for _, tc := range testCases {
 		suite.Run(tc.name, func() {
 			home := suite.T().TempDir()
@@ -520,14 +520,21 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 			// CometBFT compares this with the app hash it stored for the last v8 block.
 			suite.Require().Equal(v8CommitID, upgraded.LastCommitID())
 
-			upgradeCommitID := upgraded.CommitMultiStore().Commit()
-			if tc.memiavl {
-				if memiavlUpgradeHash == nil {
-					memiavlUpgradeHash = upgradeCommitID.Hash
+			if tc.leftovers {
+				suite.Require().NotNil(v8Hash, "a case without leftover trees must run first")
+				suite.Require().NotEqual(v8Hash, v8CommitID.Hash, "leftover trees must change the memiavl v8 app hash")
+			} else {
+				if v8Hash == nil {
+					v8Hash = v8CommitID.Hash
 				}
-				suite.Require().Equal(memiavlUpgradeHash, upgradeCommitID.Hash,
-					"post-upgrade app hash differs between memiavl nodes with and without leftover trees")
+				suite.Require().Equal(v8Hash, v8CommitID.Hash, "v8 app hash differs between memiavl and IAVL")
 			}
+
+			upgradeCommitID := upgraded.CommitMultiStore().Commit()
+			if upgradeHash == nil {
+				upgradeHash = upgradeCommitID.Hash
+			}
+			suite.Require().Equal(upgradeHash, upgradeCommitID.Hash, "post-upgrade app hash differs between store backends")
 
 			// A restart after the upgrade block reloads without the store upgrade and checks that only mounted trees remain.
 			suite.Require().NoError(upgraded.Close())
