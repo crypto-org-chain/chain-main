@@ -75,6 +75,7 @@ class ModuleAccount(enum.Enum):
     NotBondedPool = "not_bonded_tokens_pool"
     IBCTransfer = "transfer"
     RewardsPool = "rewards_pool"
+    KeyRotationFeePool = "key_rotation_fee_pool"
 
 
 @format_doc_string(

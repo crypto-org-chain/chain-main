@@ -523,7 +523,7 @@ class ClusterCLI(cluster.ClusterCLI):
         )
 
     def tx(self, *args, i=0, wait_tx=True, **kwargs):
-        return self.cosmos_cli(i).tx(*args, wait_tx, **kwargs)
+        return self.cosmos_cli(i).tx(*args, wait_tx=wait_tx, **kwargs)
 
     def submit_gov_proposal(self, proposer, i=0, **kwargs):
         return self.cosmos_cli(i).submit_gov_proposal(proposer, **kwargs)
