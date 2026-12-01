@@ -361,6 +361,9 @@ replace (
 // v0.40.x
 replace github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261130023410-bd6d32dc10b2
 
+// jt/v11.2.x-sdk-v0.55: release/v11.2.x on SDK v0.55, without main's channel v11 store migration and transfer aliasing
+replace github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.0.0-20261201155307-16a518408e5f
+
 replace (
 	// use cosmos fork of keyring
 	github.com/99designs/keyring => github.com/cosmos/keyring v1.2.0
