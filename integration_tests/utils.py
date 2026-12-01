@@ -259,6 +259,7 @@ def approve_proposal(
     wait_tx=True,
     broadcast_mode="sync",
     expect_status=None,
+    wait_voting_end=True,
 ):
     proposal_id = get_proposal_id(rsp, msg)
     proposal = cluster.query_proposal(proposal_id)
@@ -350,6 +351,9 @@ def approve_proposal(
         }
 
     print("proposal:", proposal)
+    # Skipping the wait also skips the outcome checks, including expect_status.
+    if not wait_voting_end:
+        return amount
 
     wait_for_block_time(
         cluster, isoparse(proposal["voting_end_time"]) + timedelta(seconds=5)
