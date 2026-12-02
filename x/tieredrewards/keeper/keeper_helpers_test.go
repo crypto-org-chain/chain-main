@@ -1,7 +1,6 @@
 package keeper_test
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
@@ -18,14 +17,6 @@ import (
 	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
-
-func dustCoins(n int) sdk.Coins {
-	coins := make(sdk.Coins, 0, n)
-	for i := range n {
-		coins = append(coins, sdk.NewCoin(fmt.Sprintf("dust%03d", i), sdkmath.OneInt()))
-	}
-	return coins
-}
 
 // peekNextPositionId returns what the next position ID will be without
 // advancing the sequence; used to compute the position's delegator address
