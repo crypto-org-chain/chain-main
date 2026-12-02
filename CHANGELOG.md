@@ -16,6 +16,7 @@
 - [#1308](https://github.com/crypto-org-chain/chain-main/pull/1308) fix(x/tieredrewards)!: harden position delegator address derivation against pre-creation squatting. 
 - [#1311](https://github.com/crypto-org-chain/chain-main/pull/1311) fix(ci): upgrade nixPkgs to latest 25.11 latest patch.
 - [#1312](https://github.com/crypto-org-chain/chain-main/pull/1312) fix(x/nft): validate denom `Id` (IBC-aware) instead of `Name` in genesis, so denoms with free-form names round-trip through export/import.
+- [#1331](https://github.com/crypto-org-chain/chain-main/pull/1331) fix(x/tieredrewards)!: use bond denom balance for rewards pool check and position withdrawals.
 
 ### Chores
 

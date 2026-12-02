@@ -225,11 +225,13 @@ func (k Keeper) processEventsAndClaimBonus(ctx context.Context, pos *types.Posit
 		return nil, err
 	}
 
-	bonusCoins := sdk.NewCoins(sdk.NewCoin(bondDenom, totalBonus))
+	bonusCoin := sdk.NewCoin(bondDenom, totalBonus)
 
-	if err := k.sufficientBonusPoolBalance(ctx, bonusCoins); err != nil {
+	if err := k.sufficientBonusPoolBalance(ctx, bonusCoin); err != nil {
 		return nil, err
 	}
+
+	bonusCoins := sdk.NewCoins(bonusCoin)
 
 	ownerAddr, err := sdk.AccAddressFromBech32(pos.Owner)
 	if err != nil {

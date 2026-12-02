@@ -102,6 +102,21 @@ func (k Keeper) createPositionDelegatorAccount(ctx context.Context, owner sdk.Ac
 	return nil, errorsmod.Wrapf(types.ErrPositionAddressDerivation, "could not create a free position delegator account")
 }
 
+func (k Keeper) sweepBondDenom(ctx context.Context, posDelAddr, ownerAddr sdk.AccAddress) (sdk.Coins, error) {
+	bondDenom, err := k.stakingKeeper.BondDenom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	balances := sdk.NewCoins(k.bankKeeper.SpendableCoin(ctx, posDelAddr, bondDenom))
+	if balances.IsZero() {
+		return balances, nil
+	}
+	if err := k.bankKeeper.SendCoins(ctx, posDelAddr, ownerAddr, balances); err != nil {
+		return nil, err
+	}
+	return balances, nil
+}
+
 // routeBaseRewardsToOwner routes base rewards for the position's delegation directly to the position owner.
 func (k Keeper) routeBaseRewardsToOwner(ctx context.Context, posDelAddr, ownerAddr sdk.AccAddress) error {
 	return k.distributionKeeper.SetWithdrawAddr(ctx, posDelAddr, ownerAddr)

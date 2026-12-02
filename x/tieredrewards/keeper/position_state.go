@@ -57,7 +57,7 @@ func (k Keeper) getUndelegatedAmount(ctx context.Context, delegatorAddress strin
 	if err != nil {
 		return math.Int{}, err
 	}
-	return k.bankKeeper.SpendableCoins(ctx, delAddr).AmountOf(bondDenom), nil
+	return k.bankKeeper.SpendableCoin(ctx, delAddr, bondDenom).Amount, nil
 }
 
 // GetPositionStatesByOwner returns each owned position paired with its
