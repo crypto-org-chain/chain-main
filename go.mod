@@ -350,19 +350,20 @@ require (
 	lukechampine.com/blake3 v1.4.1 // indirect
 )
 
-replace github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261130225739-aa15053946ef
-
-// release/v0.55.x-pos
+// crypto-org-chain forks
 replace (
+	// v0.40.x
+	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261130023410-bd6d32dc10b2
+
+	// release/v0.55.x-pos
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261127015403-a2a4acb99c6f
 	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261127015403-a2a4acb99c6f
+
+	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261130225739-aa15053946ef
+
+	// v11.2.0 on SDK v0.55, without main's channel v11 store migration and transfer aliasing
+	github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.2.0-sdk-v0.55
 )
-
-// v0.40.x
-replace github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261130023410-bd6d32dc10b2
-
-// v11.2.0 on SDK v0.55, without main's channel v11 store migration and transfer aliasing
-replace github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.2.0-sdk-v0.55
 
 replace (
 	// use cosmos fork of keyring
