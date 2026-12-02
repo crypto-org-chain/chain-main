@@ -8,8 +8,10 @@ import (
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
 	sdkmath "cosmossdk.io/math"
+	storetypes "cosmossdk.io/store/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgClaimTierRewards_NotDelegated() {
@@ -753,4 +755,29 @@ func (s *KeeperSuite) TestMsgClaimTierRewards_OwnerReceivesRewards() {
 	ownerBalAfter := s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, bondDenom)
 	s.Require().Equal(ownerBalBefore.Amount.Add(expectedTotal).String(), ownerBalAfter.Amount.String(),
 		"owner balance must increase by base + bonus")
+}
+
+func (s *KeeperSuite) TestMsgClaimTierRewards_GasIndependentOfPoolDenoms() {
+	pos := s.setupNewTierPosition(sdkmath.NewInt(sdk.DefaultPowerReduction.Int64()), false)
+	_, bondDenom := s.getStakingData()
+	msgServer := keeper.NewMsgServerImpl(s.keeper)
+	s.fundRewardsPool(sdkmath.NewInt(1_000_000), bondDenom)
+	s.ctx = s.ctx.WithBlockHeight(s.ctx.BlockHeight() + 1).WithBlockTime(s.ctx.BlockTime().Add(time.Hour * 24))
+
+	claimGas := func() uint64 {
+		ctx, _ := s.ctx.CacheContext()
+		ctx = ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+		resp, err := msgServer.ClaimTierRewards(ctx, &types.MsgClaimTierRewards{
+			Owner:       pos.Owner,
+			PositionIds: []uint64{pos.Id},
+		})
+		s.Require().NoError(err)
+		s.Require().False(resp.BonusRewards.IsZero(), "bonus must be paid so the pool balance check runs")
+		return ctx.GasMeter().GasConsumed()
+	}
+
+	gasBefore := claimGas()
+	s.Require().NoError(banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, dustCoins(50)))
+
+	s.Require().Equal(gasBefore, claimGas(), "claim gas must not depend on the number of non-bond denoms in the rewards pool")
 }
