@@ -589,12 +589,10 @@ func (s *KeeperSuite) TestMsgWithdrawFromTier_UnbondingSlashedPartial() {
 	s.Require().Error(err, "position should be deleted after withdrawal")
 }
 
-// TestMsgWithdrawFromTier_SweepsNonBondDenomDust verifies that anything stray
-// left on the position's delegator account — not just the bond denom principal —
-// is swept to the owner on withdrawal. Dust of this kind shouldn't occur in
-// practice (rewards route to the owner; staking only moves bondDenom), but
-// WithdrawFromTier is defensively tolerant so no denom gets orphaned.
-func (s *KeeperSuite) TestMsgWithdrawFromTier_SweepsNonBondDenomDust() {
+// TestMsgWithdrawFromTier_LeavesNonBondDenomDust verifies that only the bond
+// denom principal is sent to the owner on withdrawal. Anyone can send other
+// denoms to the position's delegator account, so they are left there.
+func (s *KeeperSuite) TestMsgWithdrawFromTier_LeavesNonBondDenomDust() {
 	lockAmount := sdkmath.NewInt(1000)
 	pos := s.setupNewTierPosition(lockAmount, true)
 	ownerAddr := sdk.MustAccAddressFromBech32(pos.Owner)
@@ -621,24 +619,20 @@ func (s *KeeperSuite) TestMsgWithdrawFromTier_SweepsNonBondDenomDust() {
 	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
 		sdk.NewCoins(sdk.NewCoin(dustDenom, dustAmount))))
 
-	dustBefore := s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom)
-
 	resp, err := msgServer.WithdrawFromTier(s.ctx, &types.MsgWithdrawFromTier{
 		Owner:      ownerAddr.String(),
 		PositionId: pos.Id,
 	})
 	s.Require().NoError(err)
-	s.Require().True(resp.Amount.AmountOf(bondDenom).Equal(lockAmount),
-		"response should report the bond-denom principal")
-	s.Require().True(resp.Amount.AmountOf(dustDenom).Equal(dustAmount),
-		"response should report swept dust of any denom")
+	s.Require().Equal(sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount)).String(), resp.Amount.String(),
+		"response should report only the bond-denom principal")
 
-	dustAfter := s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom)
-	s.Require().True(dustAfter.Amount.Equal(dustBefore.Amount.Add(dustAmount)),
-		"owner should have received the dust too")
-
-	s.Require().True(s.app.BankKeeper.GetAllBalances(s.ctx, posDelAddr).IsZero(),
-		"position's delegator account should be empty after sweep")
+	s.Require().True(s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom).IsZero(),
+		"owner should not receive non-bond dust")
+	s.Require().True(s.app.BankKeeper.GetBalance(s.ctx, posDelAddr, bondDenom).IsZero(),
+		"position's delegator account should hold no bond denom after withdrawal")
+	s.Require().True(s.app.BankKeeper.GetBalance(s.ctx, posDelAddr, dustDenom).Amount.Equal(dustAmount),
+		"non-bond dust should stay on the position's delegator account")
 }
 
 // TestMsgWithdrawFromTier_ClearsWithdrawAddrRouting verifies deletePosition's
