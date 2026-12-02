@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+import requests
 from dateutil.parser import isoparse
 from pystarport.cluster import SUPERVISOR_CONFIG_FILE
 from pystarport.ports import rpc_port
@@ -34,6 +35,7 @@ from .test_upgrade_v9 import (
     setup_pre_v9_tier_positions,
     setup_pre_v9_upgrade,
 )
+from .tieredrewards_helpers import rest_get
 from .utils import (
     approve_proposal,
     assert_expedited_gov_params,
@@ -41,6 +43,7 @@ from .utils import (
     cluster_fixture,
     wait_for_block,
     wait_for_block_time,
+    wait_for_fn,
     wait_for_new_blocks,
     wait_for_port,
 )
@@ -72,7 +75,7 @@ def _apply_passed_upgrade(cluster, plan_name, target_height):
     upgrade height has fired: assert nodes stopped, validate
     upgrade-info.json on each node, repoint the supervisor + cluster CLI
     at cosmovisor/upgrades/<plan_name>/bin/chain-maind, and wait for the
-    new binary to produce blocks. Both `upgrade` (post-v0.50 SDK gov) and
+    new binary to produce blocks and serve REST. Both `upgrade` (post-v0.50 SDK gov) and
     `upgrade_pre_v50` (legacy gov) share this tail.
     """
     for i in range(2):
@@ -101,6 +104,17 @@ def _apply_passed_upgrade(cluster, plan_name, target_height):
     cluster.cmd = cluster.data_root / f"cosmovisor/upgrades/{plan_name}/bin/chain-maind"
 
     wait_for_block(cluster, target_height + 2, 600)
+    # The REST server can start after the node commits blocks.
+    for i in range(2):
+        wait_for_fn(f"node{i} REST API", lambda: _rest_ready(cluster, i), timeout=60)
+
+
+def _rest_ready(cluster, i):
+    try:
+        rest_get(cluster, "/cosmos/base/tendermint/v1beta1/node_info", i)
+    except requests.RequestException:
+        return False
+    return True
 
 
 def upgrade_pre_v50(
@@ -179,7 +193,7 @@ def upgrade(cluster, plan_name, title=None, summary=None):
     asserts both nodes stopped, validates upgrade-info.json on each,
     repoints the supervisor + cluster CLI at
     cosmovisor/upgrades/<plan_name>/bin/chain-maind, and waits for the
-    new binary to produce blocks. Returns the upgrade height.
+    new binary to produce blocks and serve REST. Returns the upgrade height.
 
     Uses the post-v0.50 cosmos-sdk gov proposal API. For pre-v0.50
     chains (v1-v6 in this repo's upgrade chain), use upgrade_pre_v50.
