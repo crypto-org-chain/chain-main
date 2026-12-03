@@ -13,6 +13,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/types/module"
 	authkeeper "github.com/cosmos/cosmos-sdk/x/auth/keeper"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	govkeeper "github.com/cosmos/cosmos-sdk/x/gov/keeper"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 )
@@ -58,6 +59,10 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 		sdkCtx.Logger().Info("v9: running module migrations...")
 		m, err := app.ModuleManager.RunMigrations(ctx, app.configurator, fromVM)
 		if err != nil {
+			return map[string]uint64{}, err
+		}
+
+		if err := app.CircuitKeeper.DisableList.Set(ctx, sdk.MsgTypeURL(&distrtypes.MsgDepositValidatorRewardsPool{})); err != nil {
 			return map[string]uint64{}, err
 		}
 

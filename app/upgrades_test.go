@@ -16,6 +16,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
+	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 )
 
@@ -145,6 +146,21 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 	name, _, err := suite.app.UpgradeKeeper.GetLastCompletedUpgrade(suite.ctx)
 	suite.Require().NoError(err)
 	suite.Require().Equal(app.UpgradeV9PlanName, name)
+}
+
+func (suite *AppTestSuite) TestV9UpgradeDisablesDepositValidatorRewardsPool() {
+	suite.SetupTest()
+	msgURL := sdk.MsgTypeURL(&distrtypes.MsgDepositValidatorRewardsPool{})
+	allowed, err := suite.app.CircuitKeeper.IsAllowed(suite.ctx, msgURL)
+	suite.Require().NoError(err)
+	suite.Require().True(allowed)
+
+	plan := upgradetypes.Plan{Name: app.UpgradeV9PlanName, Height: suite.ctx.BlockHeight()}
+	suite.Require().NoError(suite.app.UpgradeKeeper.ApplyUpgrade(suite.ctx, plan))
+
+	msg := &distrtypes.MsgDepositValidatorRewardsPool{}
+	_, err = suite.app.MsgServiceRouter().Handler(msg)(suite.ctx, msg)
+	suite.Require().ErrorContains(err, "circuit breaker disables execution of this message")
 }
 
 // TestEnsureModuleAccountIfExists tests that the conversion of orphan BaseAccounts (left at module

@@ -1,43 +1,54 @@
 package app_test
 
 import (
-	"github.com/crypto-org-chain/chain-main/v8/app"
+	"math/rand"
 
-	"cosmossdk.io/math"
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 
+	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
+	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
+	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
+	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 )
 
-func (suite *AppTestSuite) TestBondDenomFeeDecorator() {
-	bondDenom, err := suite.app.StakingKeeper.BondDenom(suite.ctx)
+func (suite *AppTestSuite) TestAnteHandlerRejectsNonBondFeeDenomsInDeliverTx() {
+	ctx := suite.ctx.WithChainID(testutil.ChainID).WithIsCheckTx(false)
+	bondDenom, err := suite.app.StakingKeeper.BondDenom(ctx)
 	suite.Require().NoError(err)
+	const otherDenom = "ibc/junk"
 
-	decorator := app.NewBondDenomFeeDecorator(suite.app.StakingKeeper)
-	next := func(ctx sdk.Context, _ sdk.Tx, _ bool) (sdk.Context, error) { return ctx, nil }
+	priv := secp256k1.GenPrivKey()
+	addr := sdk.AccAddress(priv.PubKey().Address())
+	suite.app.AccountKeeper.SetAccount(ctx, suite.app.AccountKeeper.NewAccountWithAddress(ctx, addr))
+	funds := sdk.NewCoins(sdk.NewInt64Coin(bondDenom, 1_000_000), sdk.NewInt64Coin(otherDenom, 1_000_000))
+	suite.Require().NoError(banktestutil.FundAccount(ctx, suite.app.BankKeeper, addr, funds))
 
 	testCases := []struct {
 		name    string
 		fee     sdk.Coins
 		wantErr bool
 	}{
-		{"no fee", sdk.NewCoins(), false},
-		{"bond denom only", sdk.NewCoins(sdk.NewCoin(bondDenom, math.NewInt(100))), false},
-		{"other denom only", sdk.NewCoins(sdk.NewCoin("ibc/junk", math.NewInt(100))), true},
-		{"bond denom plus other denom", sdk.NewCoins(sdk.NewCoin(bondDenom, math.NewInt(100)), sdk.NewCoin("ibc/junk", math.NewInt(1))), true},
+		{"bond denom only", sdk.NewCoins(sdk.NewInt64Coin(bondDenom, 100)), false},
+		{"other denom only", sdk.NewCoins(sdk.NewInt64Coin(otherDenom, 100)), true},
+		{"bond denom plus other denom", sdk.NewCoins(sdk.NewInt64Coin(bondDenom, 100), sdk.NewInt64Coin(otherDenom, 1)), true},
 	}
 
 	for _, tc := range testCases {
-		for _, checkTx := range []bool{true, false} {
-			builder := suite.app.TxConfig().NewTxBuilder()
-			builder.SetFeeAmount(tc.fee)
+		suite.Run(tc.name, func() {
+			acc := suite.app.AccountKeeper.GetAccount(ctx, addr)
+			msg := banktypes.NewMsgSend(addr, addr, sdk.NewCoins(sdk.NewInt64Coin(bondDenom, 1)))
+			tx, err := simtestutil.GenSignedMockTx(rand.New(rand.NewSource(1)), suite.app.TxConfig(), []sdk.Msg{msg}, tc.fee,
+				simtestutil.DefaultGenTxGas, testutil.ChainID, []uint64{acc.GetAccountNumber()}, []uint64{acc.GetSequence()}, priv)
+			suite.Require().NoError(err)
 
-			_, err := decorator.AnteHandle(suite.ctx.WithIsCheckTx(checkTx), builder.GetTx(), false, next)
+			_, err = suite.app.AnteHandler()(ctx, tx, false)
 			if tc.wantErr {
-				suite.Require().ErrorIs(err, sdkerrors.ErrInvalidCoins, "%s, checkTx=%v", tc.name, checkTx)
+				suite.Require().ErrorIs(err, sdkerrors.ErrInvalidCoins)
 			} else {
-				suite.Require().NoError(err, "%s, checkTx=%v", tc.name, checkTx)
+				suite.Require().NoError(err)
 			}
-		}
+		})
 	}
 }

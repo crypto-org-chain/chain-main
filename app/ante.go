@@ -1,8 +1,6 @@
 package app
 
 import (
-	"context"
-
 	ibcante "github.com/cosmos/ibc-go/v10/modules/core/ante"
 	"github.com/cosmos/ibc-go/v10/modules/core/keeper"
 	nfttypes "github.com/crypto-org-chain/chain-main/v8/x/nft-transfer/types"
@@ -13,6 +11,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/x/auth/ante"
+	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
 )
 
 // HandlerOptions extend the SDK's AnteHandler options by requiring the IBC
@@ -22,7 +21,7 @@ type HandlerOptions struct {
 
 	IBCKeeper     *keeper.Keeper
 	CircuitKeeper circuitante.CircuitBreaker
-	StakingKeeper BondDenomKeeper
+	StakingKeeper *stakingkeeper.Keeper
 }
 
 func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
@@ -116,15 +115,11 @@ func (vtd ValidateMsgTransferDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, s
 	return next(ctx, tx, simulate)
 }
 
-type BondDenomKeeper interface {
-	BondDenom(ctx context.Context) (string, error)
-}
-
 type BondDenomFeeDecorator struct {
-	stakingKeeper BondDenomKeeper
+	stakingKeeper *stakingkeeper.Keeper
 }
 
-func NewBondDenomFeeDecorator(sk BondDenomKeeper) BondDenomFeeDecorator {
+func NewBondDenomFeeDecorator(sk *stakingkeeper.Keeper) BondDenomFeeDecorator {
 	return BondDenomFeeDecorator{stakingKeeper: sk}
 }
 
