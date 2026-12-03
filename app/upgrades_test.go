@@ -36,6 +36,8 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
+	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
+	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
@@ -558,6 +560,104 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 	}
 }
 
+func (suite *AppTestSuite) TestV9UpgradeDisablesDistributionDepositMsgs() {
+	suite.SetupTest()
+	msgs := []sdk.Msg{&distrtypes.MsgDepositValidatorRewardsPool{}, &distrtypes.MsgFundCommunityPool{}}
+	for _, msg := range msgs {
+		allowed, err := suite.app.CircuitKeeper.IsAllowed(suite.ctx, sdk.MsgTypeURL(msg))
+		suite.Require().NoError(err)
+		suite.Require().True(allowed)
+	}
+
+	plan := upgradetypes.Plan{Name: app.UpgradeV9PlanName, Height: suite.ctx.BlockHeight()}
+	suite.Require().NoError(suite.app.UpgradeKeeper.ApplyUpgrade(suite.ctx, plan))
+
+	for _, msg := range msgs {
+		_, err := suite.app.MsgServiceRouter().Handler(msg)(suite.ctx, msg)
+		suite.Require().ErrorContains(err, "circuit breaker disables execution of this message", sdk.MsgTypeURL(msg))
+	}
+}
+
+func (suite *AppTestSuite) TestV9UpgradeRemovesNonBondDenomsFromDistribution() {
+	suite.SetupTest()
+	ctx := suite.ctx
+	dk, bk := suite.app.DistrKeeper, suite.app.BankKeeper
+	bondDenom, err := suite.app.StakingKeeper.BondDenom(ctx)
+	suite.Require().NoError(err)
+
+	validators, err := suite.app.StakingKeeper.GetAllValidators(ctx)
+	suite.Require().NoError(err)
+	val := validators[0]
+	val.Commission.Rate = math.LegacyNewDecWithPrec(1, 1)
+	valAddr, err := sdk.ValAddressFromBech32(val.GetOperator())
+	suite.Require().NoError(err)
+	delegations, err := suite.app.StakingKeeper.GetValidatorDelegations(ctx, valAddr)
+	suite.Require().NoError(err)
+	delAddr := sdk.MustAccAddressFromBech32(delegations[0].DelegatorAddress)
+
+	allocate := func(coins sdk.Coins) {
+		suite.Require().NoError(banktestutil.FundModuleAccount(ctx, bk, distrtypes.ModuleName, coins))
+		suite.Require().NoError(suite.app.DistrKeeper.AllocateTokensToValidator(ctx, val, sdk.NewDecCoinsFromCoins(coins...)))
+	}
+	allocate(sdk.NewCoins(sdk.NewInt64Coin(bondDenom, 1_000_000), sdk.NewInt64Coin("ibc/junk1", 1_000_000)))
+	_, err = dk.IncrementValidatorPeriod(ctx, val)
+	suite.Require().NoError(err)
+	allocate(sdk.NewCoins(sdk.NewInt64Coin(bondDenom, 1_000_000), sdk.NewInt64Coin("ibc/junk2", 1_000_000)))
+
+	funder := sdk.AccAddress("community_pool_funder")
+	communityJunk := sdk.NewCoins(sdk.NewInt64Coin("ibc/junk3", 1_000_000))
+	suite.Require().NoError(banktestutil.FundAccount(ctx, bk, funder, communityJunk))
+	suite.Require().NoError(dk.FundCommunityPool(ctx, communityJunk, funder))
+	suite.Require().NoError(banktestutil.FundModuleAccount(ctx, bk, authtypes.FeeCollectorName, sdk.NewCoins(sdk.NewInt64Coin("ibc/junk4", 1_000_000))))
+
+	cacheCtx, _ := ctx.CacheContext()
+	before, err := dk.WithdrawDelegationRewards(cacheCtx, delAddr, valAddr)
+	suite.Require().NoError(err)
+	suite.Require().True(before.AmountOf("ibc/junk1").IsPositive())
+	suite.Require().True(before.AmountOf("ibc/junk2").IsPositive())
+
+	plan := upgradetypes.Plan{Name: app.UpgradeV9PlanName, Height: ctx.BlockHeight()}
+	suite.Require().NoError(suite.app.UpgradeKeeper.ApplyUpgrade(ctx, plan))
+
+	requireBondDenomOnly := func(coins sdk.DecCoins) {
+		for _, coin := range coins {
+			suite.Require().Equal(bondDenom, coin.Denom)
+		}
+	}
+	dk.IterateValidatorHistoricalRewards(ctx, func(_ sdk.ValAddress, _ uint64, rewards distrtypes.ValidatorHistoricalRewards) bool {
+		requireBondDenomOnly(rewards.CumulativeRewardRatio)
+		return false
+	})
+	dk.IterateValidatorCurrentRewards(ctx, func(_ sdk.ValAddress, rewards distrtypes.ValidatorCurrentRewards) bool {
+		requireBondDenomOnly(rewards.Rewards)
+		return false
+	})
+	dk.IterateValidatorAccumulatedCommissions(ctx, func(_ sdk.ValAddress, commission distrtypes.ValidatorAccumulatedCommission) bool {
+		requireBondDenomOnly(commission.Commission)
+		return false
+	})
+	var outstandingTotal sdk.DecCoins
+	dk.IterateValidatorOutstandingRewards(ctx, func(_ sdk.ValAddress, rewards distrtypes.ValidatorOutstandingRewards) bool {
+		requireBondDenomOnly(rewards.Rewards)
+		outstandingTotal = outstandingTotal.Add(rewards.Rewards...)
+		return false
+	})
+	feePool, err := dk.FeePool.Get(ctx)
+	suite.Require().NoError(err)
+	requireBondDenomOnly(feePool.CommunityPool)
+
+	feeCollectorBalance := bk.GetAllBalances(ctx, suite.app.AccountKeeper.GetModuleAddress(authtypes.FeeCollectorName))
+	requireBondDenomOnly(sdk.NewDecCoinsFromCoins(feeCollectorBalance...))
+	tracked, _ := outstandingTotal.Add(feePool.CommunityPool...).TruncateDecimal()
+	suite.Require().Equal(tracked, bk.GetAllBalances(ctx, suite.app.AccountKeeper.GetModuleAddress(distrtypes.ModuleName)))
+
+	after, err := dk.WithdrawDelegationRewards(ctx, delAddr, valAddr)
+	suite.Require().NoError(err)
+	suite.Require().Equal(sdk.NewCoins(sdk.NewCoin(bondDenom, before.AmountOf(bondDenom))), after)
+}
+
+// TestEnsureModuleAccountIfExists tests that the conversion of orphan BaseAccounts (left at module
+// addresses by external pre-funding) into proper ModuleAccounts works as expected.
 func (suite *AppTestSuite) TestEnsureModuleAccountIfExists() {
 	suite.Run("module not registered in maccPerms returns error", func() {
 		suite.SetupTest()
