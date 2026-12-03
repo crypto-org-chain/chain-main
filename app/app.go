@@ -753,6 +753,7 @@ func New(
 			},
 			IBCKeeper:     app.IBCKeeper,
 			CircuitKeeper: &app.CircuitKeeper,
+			StakingKeeper: app.StakingKeeper,
 		},
 	)
 	if err != nil {

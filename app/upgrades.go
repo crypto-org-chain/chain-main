@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"time"
@@ -13,7 +14,11 @@ import (
 	"github.com/cosmos/cosmos-sdk/types/module"
 	authkeeper "github.com/cosmos/cosmos-sdk/x/auth/keeper"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	bankkeeper "github.com/cosmos/cosmos-sdk/x/bank/keeper"
+	distrkeeper "github.com/cosmos/cosmos-sdk/x/distribution/keeper"
+	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	govkeeper "github.com/cosmos/cosmos-sdk/x/gov/keeper"
+	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 )
 
@@ -61,9 +66,164 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 			return map[string]uint64{}, err
 		}
 
+		for _, msg := range []sdk.Msg{&distrtypes.MsgDepositValidatorRewardsPool{}, &distrtypes.MsgFundCommunityPool{}} {
+			if err := app.CircuitKeeper.DisableList.Set(ctx, sdk.MsgTypeURL(msg)); err != nil {
+				return map[string]uint64{}, err
+			}
+		}
+
+		bondDenom, err := app.StakingKeeper.BondDenom(ctx)
+		if err != nil {
+			return map[string]uint64{}, err
+		}
+		if err := RemoveNonBondDenomsFromDistribution(ctx, app.DistrKeeper, app.BankKeeper, app.AccountKeeper, bondDenom); err != nil {
+			return map[string]uint64{}, err
+		}
+
 		sdkCtx.Logger().Info("v9: upgrade completed", "plan", plan.Name, "version_map", m)
 		return m, nil
 	})
+}
+
+func RemoveNonBondDenomsFromDistribution(ctx context.Context, dk distrkeeper.Keeper, bk bankkeeper.Keeper, ak authkeeper.AccountKeeper, bondDenom string) error {
+	logger := sdk.UnwrapSDKContext(ctx).Logger()
+
+	type historicalRewards struct {
+		val     sdk.ValAddress
+		period  uint64
+		rewards distrtypes.ValidatorHistoricalRewards
+	}
+
+	// strip all non-bond denom from historical rewards
+	var historicals []historicalRewards
+	var historicalRemoved sdk.DecCoins
+	dk.IterateValidatorHistoricalRewards(ctx, func(val sdk.ValAddress, period uint64, rewards distrtypes.ValidatorHistoricalRewards) bool {
+		if ratio, removed := splitBondDenom(rewards.CumulativeRewardRatio, bondDenom); !removed.Empty() {
+			rewards.CumulativeRewardRatio = ratio
+			historicals = append(historicals, historicalRewards{bytes.Clone(val), period, rewards})
+			historicalRemoved = historicalRemoved.Add(removed...)
+		}
+		return false
+	})
+	for _, h := range historicals {
+		if err := dk.SetValidatorHistoricalRewards(ctx, h.val, h.period, h.rewards); err != nil {
+			return err
+		}
+	}
+	logger.Info("v9: stripped non-bond denoms from validator historical rewards", "records", len(historicals), "denoms", denomsOf(historicalRemoved))
+
+	var vals []sdk.ValAddress
+	// Get all validators - using outstanding rewards from distribution module to not depend on staking.
+	// Staking module -  GetAllValidators should match this list
+	dk.IterateValidatorOutstandingRewards(ctx, func(val sdk.ValAddress, _ distrtypes.ValidatorOutstandingRewards) bool {
+		vals = append(vals, bytes.Clone(val))
+		return false
+	})
+	var currentCount, commissionCount, outstandingCount int
+	var currentRemoved, commissionRemoved, outstandingRemoved sdk.DecCoins
+	for _, val := range vals {
+		// strip all non-bond denom from current rewards
+		current, err := dk.GetValidatorCurrentRewards(ctx, val)
+		if err != nil {
+			return err
+		}
+		if rewards, removed := splitBondDenom(current.Rewards, bondDenom); !removed.Empty() {
+			current.Rewards = rewards
+			if err := dk.SetValidatorCurrentRewards(ctx, val, current); err != nil {
+				return err
+			}
+			currentCount++
+			currentRemoved = currentRemoved.Add(removed...)
+		}
+
+		// strip all non-bond denom from accumulated commission
+		commission, err := dk.GetValidatorAccumulatedCommission(ctx, val)
+		if err != nil {
+			return err
+		}
+		if coins, removed := splitBondDenom(commission.Commission, bondDenom); !removed.Empty() {
+			commission.Commission = coins
+			if err := dk.SetValidatorAccumulatedCommission(ctx, val, commission); err != nil {
+				return err
+			}
+			commissionCount++
+			commissionRemoved = commissionRemoved.Add(removed...)
+		}
+
+		// strip all non-bond denom from outstanding rewards
+		outstanding, err := dk.GetValidatorOutstandingRewards(ctx, val)
+		if err != nil {
+			return err
+		}
+		if rewards, removed := splitBondDenom(outstanding.Rewards, bondDenom); !removed.Empty() {
+			outstanding.Rewards = rewards
+			if err := dk.SetValidatorOutstandingRewards(ctx, val, outstanding); err != nil {
+				return err
+			}
+			outstandingCount++
+			outstandingRemoved = outstandingRemoved.Add(removed...)
+		}
+	}
+	logger.Info("v9: stripped non-bond denoms from validator current rewards", "validators", len(vals), "records", currentCount, "removed", currentRemoved.String())
+	logger.Info("v9: stripped non-bond denoms from validator accumulated commission", "validators", len(vals), "records", commissionCount, "removed", commissionRemoved.String())
+	logger.Info("v9: stripped non-bond denoms from validator outstanding rewards", "validators", len(vals), "records", outstandingCount, "removed", outstandingRemoved.String())
+
+	// strip all non-bond denom from community pool
+	feePool, err := dk.FeePool.Get(ctx)
+	if err != nil {
+		return err
+	}
+	pool, poolRemoved := splitBondDenom(feePool.CommunityPool, bondDenom)
+	if !poolRemoved.Empty() {
+		feePool.CommunityPool = pool
+		if err := dk.FeePool.Set(ctx, feePool); err != nil {
+			return err
+		}
+	}
+	logger.Info("v9: stripped non-bond denoms from community pool", "removed", poolRemoved.String())
+
+	// burn all non-bond coins held by the distribution and fee collector module accounts
+	// fee collector too: the upgrade runs in PreBlock, before BeginBlock allocates the previous block's fees to validators
+	for _, module := range []string{distrtypes.ModuleName, authtypes.FeeCollectorName} {
+		var other sdk.Coins
+		for _, coin := range bk.GetAllBalances(ctx, ak.GetModuleAddress(module)) {
+			if coin.Denom != bondDenom {
+				other = append(other, coin)
+			}
+		}
+		logger.Info("v9: burning non-bond coins held by module account", "module", module, "coins", other.String())
+		if other.Empty() {
+			continue
+		}
+		// gov module can burn coins so we send it there
+		if err := bk.SendCoinsFromModuleToModule(ctx, module, govtypes.ModuleName, other); err != nil {
+			return err
+		}
+		if err := bk.BurnCoins(ctx, govtypes.ModuleName, other); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func splitBondDenom(coins sdk.DecCoins, bondDenom string) (bond, other sdk.DecCoins) {
+	for _, coin := range coins {
+		if coin.Denom == bondDenom {
+			bond = append(bond, coin)
+		} else {
+			other = append(other, coin)
+		}
+	}
+	return bond, other
+}
+
+func denomsOf(coins sdk.DecCoins) []string {
+	denoms := make([]string, len(coins))
+	for i, coin := range coins {
+		denoms[i] = coin.Denom
+	}
+	return denoms
 }
 
 func UpdateExpeditedParams(ctx context.Context, gov govkeeper.Keeper) error {
