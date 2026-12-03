@@ -66,8 +66,10 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 			return map[string]uint64{}, err
 		}
 
-		if err := app.CircuitKeeper.DisableList.Set(ctx, sdk.MsgTypeURL(&distrtypes.MsgDepositValidatorRewardsPool{})); err != nil {
-			return map[string]uint64{}, err
+		for _, msg := range []sdk.Msg{&distrtypes.MsgDepositValidatorRewardsPool{}, &distrtypes.MsgFundCommunityPool{}} {
+			if err := app.CircuitKeeper.DisableList.Set(ctx, sdk.MsgTypeURL(msg)); err != nil {
+				return map[string]uint64{}, err
+			}
 		}
 
 		bondDenom, err := app.StakingKeeper.BondDenom(ctx)

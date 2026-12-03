@@ -149,19 +149,22 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 	suite.Require().Equal(app.UpgradeV9PlanName, name)
 }
 
-func (suite *AppTestSuite) TestV9UpgradeDisablesDepositValidatorRewardsPool() {
+func (suite *AppTestSuite) TestV9UpgradeDisablesDistributionDepositMsgs() {
 	suite.SetupTest()
-	msgURL := sdk.MsgTypeURL(&distrtypes.MsgDepositValidatorRewardsPool{})
-	allowed, err := suite.app.CircuitKeeper.IsAllowed(suite.ctx, msgURL)
-	suite.Require().NoError(err)
-	suite.Require().True(allowed)
+	msgs := []sdk.Msg{&distrtypes.MsgDepositValidatorRewardsPool{}, &distrtypes.MsgFundCommunityPool{}}
+	for _, msg := range msgs {
+		allowed, err := suite.app.CircuitKeeper.IsAllowed(suite.ctx, sdk.MsgTypeURL(msg))
+		suite.Require().NoError(err)
+		suite.Require().True(allowed)
+	}
 
 	plan := upgradetypes.Plan{Name: app.UpgradeV9PlanName, Height: suite.ctx.BlockHeight()}
 	suite.Require().NoError(suite.app.UpgradeKeeper.ApplyUpgrade(suite.ctx, plan))
 
-	msg := &distrtypes.MsgDepositValidatorRewardsPool{}
-	_, err = suite.app.MsgServiceRouter().Handler(msg)(suite.ctx, msg)
-	suite.Require().ErrorContains(err, "circuit breaker disables execution of this message")
+	for _, msg := range msgs {
+		_, err := suite.app.MsgServiceRouter().Handler(msg)(suite.ctx, msg)
+		suite.Require().ErrorContains(err, "circuit breaker disables execution of this message", sdk.MsgTypeURL(msg))
+	}
 }
 
 func (suite *AppTestSuite) TestV9UpgradeRemovesNonBondDenomsFromDistribution() {
