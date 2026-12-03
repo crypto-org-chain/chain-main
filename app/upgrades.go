@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"time"
@@ -13,8 +14,11 @@ import (
 	"github.com/cosmos/cosmos-sdk/types/module"
 	authkeeper "github.com/cosmos/cosmos-sdk/x/auth/keeper"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	bankkeeper "github.com/cosmos/cosmos-sdk/x/bank/keeper"
+	distrkeeper "github.com/cosmos/cosmos-sdk/x/distribution/keeper"
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	govkeeper "github.com/cosmos/cosmos-sdk/x/gov/keeper"
+	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 )
 
@@ -66,9 +70,120 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 			return map[string]uint64{}, err
 		}
 
+		bondDenom, err := app.StakingKeeper.BondDenom(ctx)
+		if err != nil {
+			return map[string]uint64{}, err
+		}
+		if err := RemoveNonBondDenomsFromDistribution(ctx, app.DistrKeeper, app.BankKeeper, app.AccountKeeper, bondDenom); err != nil {
+			return map[string]uint64{}, err
+		}
+
 		sdkCtx.Logger().Info("v9: upgrade completed", "plan", plan.Name, "version_map", m)
 		return m, nil
 	})
+}
+
+func RemoveNonBondDenomsFromDistribution(ctx context.Context, dk distrkeeper.Keeper, bk bankkeeper.Keeper, ak authkeeper.AccountKeeper, bondDenom string) error {
+	type historicalRewards struct {
+		val     sdk.ValAddress
+		period  uint64
+		rewards distrtypes.ValidatorHistoricalRewards
+	}
+	var historicals []historicalRewards
+	dk.IterateValidatorHistoricalRewards(ctx, func(val sdk.ValAddress, period uint64, rewards distrtypes.ValidatorHistoricalRewards) bool {
+		if ratio, changed := bondDenomOnly(rewards.CumulativeRewardRatio, bondDenom); changed {
+			rewards.CumulativeRewardRatio = ratio
+			historicals = append(historicals, historicalRewards{bytes.Clone(val), period, rewards})
+		}
+		return false
+	})
+	for _, h := range historicals {
+		if err := dk.SetValidatorHistoricalRewards(ctx, h.val, h.period, h.rewards); err != nil {
+			return err
+		}
+	}
+
+	var vals []sdk.ValAddress
+	dk.IterateValidatorOutstandingRewards(ctx, func(val sdk.ValAddress, _ distrtypes.ValidatorOutstandingRewards) bool {
+		vals = append(vals, bytes.Clone(val))
+		return false
+	})
+	for _, val := range vals {
+		current, err := dk.GetValidatorCurrentRewards(ctx, val)
+		if err != nil {
+			return err
+		}
+		if rewards, changed := bondDenomOnly(current.Rewards, bondDenom); changed {
+			current.Rewards = rewards
+			if err := dk.SetValidatorCurrentRewards(ctx, val, current); err != nil {
+				return err
+			}
+		}
+
+		commission, err := dk.GetValidatorAccumulatedCommission(ctx, val)
+		if err != nil {
+			return err
+		}
+		if coins, changed := bondDenomOnly(commission.Commission, bondDenom); changed {
+			commission.Commission = coins
+			if err := dk.SetValidatorAccumulatedCommission(ctx, val, commission); err != nil {
+				return err
+			}
+		}
+
+		outstanding, err := dk.GetValidatorOutstandingRewards(ctx, val)
+		if err != nil {
+			return err
+		}
+		if rewards, changed := bondDenomOnly(outstanding.Rewards, bondDenom); changed {
+			outstanding.Rewards = rewards
+			if err := dk.SetValidatorOutstandingRewards(ctx, val, outstanding); err != nil {
+				return err
+			}
+		}
+	}
+
+	feePool, err := dk.FeePool.Get(ctx)
+	if err != nil {
+		return err
+	}
+	if pool, changed := bondDenomOnly(feePool.CommunityPool, bondDenom); changed {
+		feePool.CommunityPool = pool
+		if err := dk.FeePool.Set(ctx, feePool); err != nil {
+			return err
+		}
+	}
+
+	for _, module := range []string{distrtypes.ModuleName, authtypes.FeeCollectorName} {
+		var other sdk.Coins
+		for _, coin := range bk.GetAllBalances(ctx, ak.GetModuleAddress(module)) {
+			if coin.Denom != bondDenom {
+				other = append(other, coin)
+			}
+		}
+		if other.Empty() {
+			continue
+		}
+		if err := bk.SendCoinsFromModuleToModule(ctx, module, govtypes.ModuleName, other); err != nil {
+			return err
+		}
+		if err := bk.BurnCoins(ctx, govtypes.ModuleName, other); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func bondDenomOnly(coins sdk.DecCoins, bondDenom string) (sdk.DecCoins, bool) {
+	amount := coins.AmountOf(bondDenom)
+	if len(coins) == 0 || (len(coins) == 1 && amount.IsPositive()) {
+		return coins, false
+	}
+	if amount.IsZero() {
+		return sdk.DecCoins{}, true
+	}
+	return sdk.DecCoins{sdk.NewDecCoinFromDec(bondDenom, amount)}, true
 }
 
 func UpdateExpeditedParams(ctx context.Context, gov govkeeper.Keeper) error {
