@@ -51,7 +51,7 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 		ante.NewTxTimeoutHeightDecorator(),
 		ante.NewValidateMemoDecorator(options.AccountKeeper),
 		ante.NewConsumeGasForTxSizeDecorator(options.AccountKeeper),
-		NewBondDenomFeeDecorator(options.StakingKeeper),
+		NewRestrictFeeDenomsDecorator(options.StakingKeeper),
 		ante.NewDeductFeeDecorator(options.AccountKeeper, options.BankKeeper, options.FeegrantKeeper, options.TxFeeChecker),
 		// SetPubKeyDecorator must be called before all signature verification decorators
 		ante.NewSetPubKeyDecorator(options.AccountKeeper),
@@ -115,15 +115,15 @@ func (vtd ValidateMsgTransferDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, s
 	return next(ctx, tx, simulate)
 }
 
-type BondDenomFeeDecorator struct {
+type RestrictFeeDenomsDecorator struct {
 	stakingKeeper *stakingkeeper.Keeper
 }
 
-func NewBondDenomFeeDecorator(sk *stakingkeeper.Keeper) BondDenomFeeDecorator {
-	return BondDenomFeeDecorator{stakingKeeper: sk}
+func NewRestrictFeeDenomsDecorator(sk *stakingkeeper.Keeper) RestrictFeeDenomsDecorator {
+	return RestrictFeeDenomsDecorator{stakingKeeper: sk}
 }
 
-func (d BondDenomFeeDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
+func (d RestrictFeeDenomsDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
 	feeTx, ok := tx.(sdk.FeeTx)
 	if !ok {
 		return ctx, newsdkerrors.Wrap(sdkerrors.ErrTxDecode, "Tx must be a FeeTx")
