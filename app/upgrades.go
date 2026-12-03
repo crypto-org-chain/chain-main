@@ -84,16 +84,22 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 }
 
 func RemoveNonBondDenomsFromDistribution(ctx context.Context, dk distrkeeper.Keeper, bk bankkeeper.Keeper, ak authkeeper.AccountKeeper, bondDenom string) error {
+	logger := sdk.UnwrapSDKContext(ctx).Logger()
+
 	type historicalRewards struct {
 		val     sdk.ValAddress
 		period  uint64
 		rewards distrtypes.ValidatorHistoricalRewards
 	}
+
+	// strip all non-bond denom from historical rewards
 	var historicals []historicalRewards
+	var historicalRemoved sdk.DecCoins
 	dk.IterateValidatorHistoricalRewards(ctx, func(val sdk.ValAddress, period uint64, rewards distrtypes.ValidatorHistoricalRewards) bool {
-		if ratio, changed := bondDenomOnly(rewards.CumulativeRewardRatio, bondDenom); changed {
+		if ratio, removed := splitBondDenom(rewards.CumulativeRewardRatio, bondDenom); !removed.Empty() {
 			rewards.CumulativeRewardRatio = ratio
 			historicals = append(historicals, historicalRewards{bytes.Clone(val), period, rewards})
+			historicalRemoved = historicalRemoved.Add(removed...)
 		}
 		return false
 	})
@@ -102,58 +108,80 @@ func RemoveNonBondDenomsFromDistribution(ctx context.Context, dk distrkeeper.Kee
 			return err
 		}
 	}
+	logger.Info("v9: stripped non-bond denoms from validator historical rewards", "records", len(historicals), "denoms", denomsOf(historicalRemoved))
 
 	var vals []sdk.ValAddress
+	// Get all validators - using outstanding rewards from distribution module to not depend on staking.
+	// Staking module -  GetAllValidators should match this list
 	dk.IterateValidatorOutstandingRewards(ctx, func(val sdk.ValAddress, _ distrtypes.ValidatorOutstandingRewards) bool {
 		vals = append(vals, bytes.Clone(val))
 		return false
 	})
+	var currentCount, commissionCount, outstandingCount int
+	var currentRemoved, commissionRemoved, outstandingRemoved sdk.DecCoins
 	for _, val := range vals {
+		// strip all non-bond denom from current rewards
 		current, err := dk.GetValidatorCurrentRewards(ctx, val)
 		if err != nil {
 			return err
 		}
-		if rewards, changed := bondDenomOnly(current.Rewards, bondDenom); changed {
+		if rewards, removed := splitBondDenom(current.Rewards, bondDenom); !removed.Empty() {
 			current.Rewards = rewards
 			if err := dk.SetValidatorCurrentRewards(ctx, val, current); err != nil {
 				return err
 			}
+			currentCount++
+			currentRemoved = currentRemoved.Add(removed...)
 		}
 
+		// strip all non-bond denom from accumulated commission
 		commission, err := dk.GetValidatorAccumulatedCommission(ctx, val)
 		if err != nil {
 			return err
 		}
-		if coins, changed := bondDenomOnly(commission.Commission, bondDenom); changed {
+		if coins, removed := splitBondDenom(commission.Commission, bondDenom); !removed.Empty() {
 			commission.Commission = coins
 			if err := dk.SetValidatorAccumulatedCommission(ctx, val, commission); err != nil {
 				return err
 			}
+			commissionCount++
+			commissionRemoved = commissionRemoved.Add(removed...)
 		}
 
+		// strip all non-bond denom from outstanding rewards
 		outstanding, err := dk.GetValidatorOutstandingRewards(ctx, val)
 		if err != nil {
 			return err
 		}
-		if rewards, changed := bondDenomOnly(outstanding.Rewards, bondDenom); changed {
+		if rewards, removed := splitBondDenom(outstanding.Rewards, bondDenom); !removed.Empty() {
 			outstanding.Rewards = rewards
 			if err := dk.SetValidatorOutstandingRewards(ctx, val, outstanding); err != nil {
 				return err
 			}
+			outstandingCount++
+			outstandingRemoved = outstandingRemoved.Add(removed...)
 		}
 	}
+	logger.Info("v9: stripped non-bond denoms from validator current rewards", "validators", len(vals), "records", currentCount, "removed", currentRemoved.String())
+	logger.Info("v9: stripped non-bond denoms from validator accumulated commission", "validators", len(vals), "records", commissionCount, "removed", commissionRemoved.String())
+	logger.Info("v9: stripped non-bond denoms from validator outstanding rewards", "validators", len(vals), "records", outstandingCount, "removed", outstandingRemoved.String())
 
+	// strip all non-bond denom from community pool
 	feePool, err := dk.FeePool.Get(ctx)
 	if err != nil {
 		return err
 	}
-	if pool, changed := bondDenomOnly(feePool.CommunityPool, bondDenom); changed {
+	pool, poolRemoved := splitBondDenom(feePool.CommunityPool, bondDenom)
+	if !poolRemoved.Empty() {
 		feePool.CommunityPool = pool
 		if err := dk.FeePool.Set(ctx, feePool); err != nil {
 			return err
 		}
 	}
+	logger.Info("v9: stripped non-bond denoms from community pool", "removed", poolRemoved.String())
 
+	// burn all non-bond coins held by the distribution and fee collector module accounts
+	// fee collector too: the upgrade runs in PreBlock, before BeginBlock allocates the previous block's fees to validators
 	for _, module := range []string{distrtypes.ModuleName, authtypes.FeeCollectorName} {
 		var other sdk.Coins
 		for _, coin := range bk.GetAllBalances(ctx, ak.GetModuleAddress(module)) {
@@ -161,9 +189,11 @@ func RemoveNonBondDenomsFromDistribution(ctx context.Context, dk distrkeeper.Kee
 				other = append(other, coin)
 			}
 		}
+		logger.Info("v9: burning non-bond coins held by module account", "module", module, "coins", other.String())
 		if other.Empty() {
 			continue
 		}
+		// gov module can burn coins so we send it there
 		if err := bk.SendCoinsFromModuleToModule(ctx, module, govtypes.ModuleName, other); err != nil {
 			return err
 		}
@@ -175,15 +205,23 @@ func RemoveNonBondDenomsFromDistribution(ctx context.Context, dk distrkeeper.Kee
 	return nil
 }
 
-func bondDenomOnly(coins sdk.DecCoins, bondDenom string) (sdk.DecCoins, bool) {
-	amount := coins.AmountOf(bondDenom)
-	if len(coins) == 0 || (len(coins) == 1 && amount.IsPositive()) {
-		return coins, false
+func splitBondDenom(coins sdk.DecCoins, bondDenom string) (bond, other sdk.DecCoins) {
+	for _, coin := range coins {
+		if coin.Denom == bondDenom {
+			bond = append(bond, coin)
+		} else {
+			other = append(other, coin)
+		}
 	}
-	if amount.IsZero() {
-		return sdk.DecCoins{}, true
+	return bond, other
+}
+
+func denomsOf(coins sdk.DecCoins) []string {
+	denoms := make([]string, len(coins))
+	for i, coin := range coins {
+		denoms[i] = coin.Denom
 	}
-	return sdk.DecCoins{sdk.NewDecCoinFromDec(bondDenom, amount)}, true
+	return denoms
 }
 
 func UpdateExpeditedParams(ctx context.Context, gov govkeeper.Keeper) error {
