@@ -34,3 +34,4 @@ To suggest an ADR, please make use of the [ADR template](./adr-template.md) prov
 | [005](./adr-005.md) | Deprecate Cronos.org Chain's custom `x/supply` module       | Accepted |
 | [006](./adr-006.md) | Tiered Lock Rewards                                         | Accepted |
 | [007](./adr-007.md) | Inflation Control Module                                    | Accepted |
+| [008](./adr-008.md) | Zero Minting and Strategic Reserve Burn                     | Accepted |

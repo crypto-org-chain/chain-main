@@ -23,6 +23,7 @@
 
 - [#1298](https://github.com/crypto-org-chain/chain-main/pull/1298) disable ICS-721
 - [#1310](https://github.com/crypto-org-chain/chain-main/pull/1310) chore(integration_tests): build upgrade-test binaries from source via flakes.
+- [#1334](https://github.com/crypto-org-chain/chain-main/pull/1334) docs: add ADR 008 zero minting and strategic reserve burn.
 
 ## v7.1.0
 
