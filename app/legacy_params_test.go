@@ -142,6 +142,36 @@ func TestStoredLegacyParamsProposalDecodes(t *testing.T) {
 	require.False(t, chainApp.GovKeeper.LegacyRouter().HasRoute(legacyparams.RouterKey))
 }
 
+// The registry in MakeEncodingConfig is also the tx decoder's registry, so this
+// pins the consensus-facing path: the same signed bytes fail to decode on v8.
+func TestLegacyParamsProposalTxDecodes(t *testing.T) {
+	chainApp := testutil.Setup(false, nil)
+	txConfig := chainApp.EncodingConfig().TxConfig
+
+	content := legacyparams.NewParameterChangeProposal(
+		"title",
+		"description",
+		[]legacyparams.ParamChange{
+			legacyparams.NewParamChange("staking", "MaxValidators", "100"),
+		},
+	)
+	msg, err := govv1beta1.NewMsgSubmitProposal(content, sdk.NewCoins(), authtypes.NewModuleAddress(govtypes.ModuleName))
+	require.NoError(t, err)
+
+	builder := txConfig.NewTxBuilder()
+	require.NoError(t, builder.SetMsgs(msg))
+	txBytes, err := txConfig.TxEncoder()(builder.GetTx())
+	require.NoError(t, err)
+
+	decodedTx, err := txConfig.TxDecoder()(txBytes)
+	require.NoError(t, err)
+	require.Len(t, decodedTx.GetMsgs(), 1)
+	decodedMsg, ok := decodedTx.GetMsgs()[0].(*govv1beta1.MsgSubmitProposal)
+	require.True(t, ok)
+	_, ok = decodedMsg.GetContent().(*legacyparams.ParameterChangeProposal)
+	require.True(t, ok)
+}
+
 // A new parameter change proposal must stay rejected: the registration restores
 // decoding of stored content, and must not revive the params governance route.
 func TestLegacyParamsProposalSubmissionIsRejected(t *testing.T) {
