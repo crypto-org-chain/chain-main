@@ -10,6 +10,7 @@
 
 ### Bugfixes
 
+- [#1330](https://github.com/crypto-org-chain/chain-main/pull/1330) fix(app): register the historical `ParameterChangeProposal` content type so proposals stored before the `x/params` module removal decode again.
 - [#1324](https://github.com/crypto-org-chain/chain-main/pull/1324) fix: bound memory of tx search by event queries.
 - [#1325](https://github.com/crypto-org-chain/chain-main/pull/1325) fix(ci): convert integration test coverage with the Go toolchain that built the test binary.
 - [#1305](https://github.com/crypto-org-chain/chain-main/pull/1305) fix(x/tieredrewards): block vesting accounts from creating tier positions.
