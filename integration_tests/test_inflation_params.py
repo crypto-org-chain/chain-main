@@ -1,4 +1,4 @@
-import time
+import re
 from pathlib import Path
 
 import pytest
@@ -8,6 +8,7 @@ from .utils import (
     cluster_fixture,
     module_address,
     query_command,
+    wait_for_fn,
     wait_for_new_blocks,
 )
 
@@ -97,7 +98,7 @@ def test_max_supply_update_via_governance(cluster):
     assert rsp["code"] == 0, rsp["raw_log"]
 
     # Vote on proposal
-    approve_proposal(cluster, rsp, msg=f",{MSG}")
+    approve_proposal(cluster, rsp, msg=MSG)
 
     # Verify max supply has been updated
     updated_max_supply_rsp = query_command(cluster, INFLATION_MODULE, PARAMS)["params"]
@@ -128,25 +129,18 @@ def test_begin_blocker_halt_on_excess_supply(cluster):
     )
     assert rsp["code"] == 0, rsp["raw_log"]
 
-    approve_proposal(cluster, rsp, msg=f",{MSG}")
+    # The chain can halt seconds after the proposal passes, so skip the post-vote wait.
+    approve_proposal(cluster, rsp, msg=MSG, wait_voting_end=False)
 
-    # Panic will not cause supervisor to stop,
-    # so we poll node0's log for the panic string instead.
-    log_file = f"{cluster.home(0)}/../node0.log"
-    timeout_seconds = 60
-    start_time = time.time()
-    while True:
+    # The panic doesn't stop supervisor, so poll node0's log.
+    # Matching the new cap rules out a halt from an older cap.
+    log_file = Path(cluster.home(0)) / "../node0.log"
+    halt = re.compile(rf"{ERROR}: \d+ > {new_max_supply}\b")
+
+    def halted():
         try:
-            with open(log_file, "r") as f:
-                log_content = f.read()
+            return halt.search(log_file.read_text())
         except OSError:
-            log_content = ""
-        if ERROR in log_content:
-            print("Chain has been halted — panic detected in log")
-            return
-        if time.time() - start_time > timeout_seconds:
-            assert False, (
-                f"Timeout after {timeout_seconds}s waiting for halt panic "
-                f"in {log_file}"
-            )
-        time.sleep(1)
+            return None
+
+    wait_for_fn("halt on excess supply", halted, timeout=120)

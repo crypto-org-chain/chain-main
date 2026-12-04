@@ -58,9 +58,9 @@ jobs:
             gomod2nix.toml
             default.nix
             nix/**
-            integration_tests/test_upgrade.py
+            integration_tests/test_upgrade*.py
             integration_tests/upgrade-test.nix
-            integration_tests/configs/cosmovisor.jsonnet
+            integration_tests/configs/cosmovisor*.jsonnet
             Makefile
             .github/workflows/nix.yml
       - id: decide
