@@ -27,6 +27,7 @@ TRANCHE_22 = datetime(2027, 1, 16, 7, 3, 57, tzinfo=timezone.utc)
 BLOCK_SAMPLES = (10_000, 1_000, 100)
 
 failures = []
+warnings = []
 
 
 def get(base, path):
@@ -41,6 +42,11 @@ def check(ok, msg):
     print(("ok    " if ok else "FAIL  ") + msg)
     if not ok:
         failures.append(msg)
+
+
+def warn(msg):
+    print("WARN  " + msg)
+    warnings.append(msg)
 
 
 def parse_time(s):
@@ -154,17 +160,18 @@ def main():
     # the escrow address: prefunded amount and account state
     escrow_balance = balance(base, RESERVE_BURN)
     diff = escrow_balance - EXPECTED_PREFUND
+    held = f"reserve_burn address holds {escrow_balance}, expected {EXPECTED_PREFUND}"
     if diff > 0:
-        note = f"; {diff:+d} too much: the excess stays in the escrow, never burned"
-    elif diff < 0:
-        note = f"; {diff:+d}: the escrow is short and the last burns will be partial"
+        # Anyone can send to this keyless address, so an excess cannot be undone;
+        # the upgrade escrows it and it is never burned.
+        warn(f"{held}; {diff:+d} too much: the excess stays in the escrow, unburned")
     else:
-        note = ""
-    check(
-        diff == 0,
-        f"reserve_burn address holds {escrow_balance}, "
-        f"expected {EXPECTED_PREFUND}{note}",
-    )
+        note = (
+            f"; {diff:+d}: the escrow is short and the last burns will be partial"
+            if diff < 0
+            else ""
+        )
+        check(diff == 0, f"{held}{note}")
     try:
         escrow = get(base, f"/cosmos/auth/v1beta1/accounts/{RESERVE_BURN}")["account"]
         escrow_type = escrow["@type"]
@@ -202,6 +209,9 @@ def main():
     if failures:
         print(f"\n{len(failures)} check(s) failed")
         sys.exit(1)
+    if warnings:
+        print(f"\nall checks passed with {len(warnings)} warning(s)")
+        return
     print("\nall checks passed")
 
 
