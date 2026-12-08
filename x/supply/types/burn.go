@@ -9,6 +9,13 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
+const (
+	// MaxPeriodSeconds is ten years.
+	MaxPeriodSeconds int64 = 10 * 365 * 24 * 3600
+	// MaxScheduleStart is 2100-01-01 00:00:00 UTC.
+	MaxScheduleStart int64 = 4102444800
+)
+
 // DueTime returns the unix time schedule slot seq is due.
 func (c BurnConfig) DueTime(seq uint32) int64 {
 	return c.ScheduleStart + int64(seq)*c.PeriodSeconds
@@ -56,8 +63,12 @@ func (c BurnConfig) Validate() error {
 	if c.LastSeq == ^uint32(0) {
 		return errors.New("last_seq must be below the uint32 maximum")
 	}
-	if c.PeriodSeconds <= 0 {
-		return fmt.Errorf("period_seconds must be positive: %d", c.PeriodSeconds)
+	// Bounds keep schedule_start + seq × period_seconds far from int64 overflow.
+	if c.PeriodSeconds <= 0 || c.PeriodSeconds > MaxPeriodSeconds {
+		return fmt.Errorf("period_seconds must be within [1, %d]: %d", MaxPeriodSeconds, c.PeriodSeconds)
+	}
+	if c.ScheduleStart < 0 || c.ScheduleStart > MaxScheduleStart {
+		return fmt.Errorf("schedule_start must be within [0, %d]: %d", MaxScheduleStart, c.ScheduleStart)
 	}
 	if _, err := sdk.AccAddressFromBech32(c.ReserveAddress); err != nil {
 		return fmt.Errorf("invalid reserve_address: %w", err)

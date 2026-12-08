@@ -124,8 +124,6 @@ func (s *KeeperSuite) assertInvariants(cfg types.BurnConfig) {
 	s.T().Helper()
 	total := s.totalBurned()
 	s.Require().Equal(cfg.Prefunded.Add(cfg.Swept), s.escrow().Add(total), "escrow + total_burned == prefunded + swept")
-	s.Require().False(cfg.FundingShortfall().IsNegative())
-	s.Require().Equal(math.MaxInt(math.ZeroInt(), cfg.TotalToBurn.Sub(cfg.TotalEscrowed())), cfg.FundingShortfall())
 
 	resp, err := s.queryClient.SupplySummary(s.ctx, &types.QuerySupplySummaryRequest{})
 	s.Require().NoError(err)
@@ -230,7 +228,7 @@ func (s *KeeperSuite) TestShortEscrowBurnsWhatIsLeft() {
 	perBurn := math.NewInt(1_000)
 	// Two and a half burns available; the escrow cannot be topped up later.
 	cfg := s.seedConfig(perBurn, math.NewInt(2_500), math.ZeroInt())
-	s.Require().Equal(perBurn.MulRaw(testSlots).SubRaw(2_500), cfg.FundingShortfall())
+	s.Require().Equal(math.NewInt(37_500), cfg.FundingShortfall())
 
 	s.beginBlock(s.at(testFirstSeq + 1))
 	s.assertInvariants(cfg)
@@ -260,7 +258,9 @@ func (s *KeeperSuite) TestOverPrefundedEscrowKeepsExcess() {
 	perBurn := math.NewInt(1_000)
 	excess := math.NewInt(777)
 	cfg := s.seedConfig(perBurn, perBurn.MulRaw(testSlots).Add(excess), math.NewInt(10))
-	s.Require().True(cfg.FundingShortfall().IsZero())
+	status, err := s.queryClient.ReserveBurnStatus(s.ctx, &types.QueryReserveBurnStatusRequest{})
+	s.Require().NoError(err)
+	s.Require().Equal(math.ZeroInt(), status.FundingShortfall, "more escrowed than due never gives a negative shortfall")
 
 	s.beginBlock(s.at(testLastSeq))
 	s.Require().Equal(cfg.TotalToBurn, s.totalBurned())
@@ -417,7 +417,8 @@ func (s *KeeperSuite) TestQueries() {
 	s.Require().Equal(perBurn.MulRaw(3), status.TotalBurned)
 	s.Require().Equal(perBurn.MulRaw(7).AddRaw(5), status.Escrow)
 	s.Require().Equal(cfg.TotalToBurn.Sub(perBurn.MulRaw(3)), status.Remaining)
-	s.Require().Equal(cfg.FundingShortfall(), status.FundingShortfall)
+	// 40 × 1,000 due, 10,005 escrowed
+	s.Require().Equal(math.NewInt(29_995), status.FundingShortfall)
 	s.Require().Equal(testFirstSeq+3, status.NextSeq)
 	s.Require().Equal(cfg.DueTime(testFirstSeq+3), status.NextDueTime)
 	s.Require().Equal(perBurn, status.NextDueAmount)
@@ -485,6 +486,23 @@ func (s *KeeperSuite) TestGenesisRoundTrip() {
 	reexported, err := s.keeper.ExportGenesis(s.ctx)
 	s.Require().NoError(err)
 	s.Require().Equal(exported, reexported)
+
+	// Hand-built genesis that InitChain would otherwise accept unvalidated.
+	for name, mutate := range map[string]func(*types.GenesisState){
+		"first seq after last seq": func(g *types.GenesisState) { g.BurnConfig.FirstSeq = g.BurnConfig.LastSeq + 1 },
+		"last seq at uint32 max":   func(g *types.GenesisState) { g.BurnConfig.LastSeq = ^uint32(0) },
+		"period above ten years":   func(g *types.GenesisState) { g.BurnConfig.PeriodSeconds = types.MaxPeriodSeconds + 1 },
+	} {
+		s.SetupTest()
+		bad := *exported
+		cfg := *exported.BurnConfig
+		bad.BurnConfig = &cfg
+		mutate(&bad)
+		s.Require().ErrorContains(s.keeper.InitGenesis(s.ctx, bad), "invalid supply genesis", name)
+		_, found, err := s.keeper.GetBurnConfig(s.ctx)
+		s.Require().NoError(err)
+		s.Require().False(found, name)
+	}
 
 	// An escrow that does not match the accounting is rejected.
 	s.SetupTest()

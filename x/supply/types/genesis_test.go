@@ -68,6 +68,14 @@ func TestBurnConfigValidate(t *testing.T) {
 		{name: "first after last", modify: func(c *types.BurnConfig) { c.FirstSeq = 61 }, wantErr: "first_seq"},
 		{name: "last seq at max", modify: func(c *types.BurnConfig) { c.LastSeq = ^uint32(0) }, wantErr: "last_seq"},
 		{name: "zero period", modify: func(c *types.BurnConfig) { c.PeriodSeconds = 0 }, wantErr: "period_seconds"},
+		{name: "period above ten years", modify: func(c *types.BurnConfig) { c.PeriodSeconds = types.MaxPeriodSeconds + 1 }, wantErr: "period_seconds"},
+		{name: "period at ten years", modify: func(c *types.BurnConfig) { c.PeriodSeconds = types.MaxPeriodSeconds }},
+		{name: "negative schedule start", modify: func(c *types.BurnConfig) { c.ScheduleStart = -1 }, wantErr: "schedule_start"},
+		{name: "schedule start past 2100", modify: func(c *types.BurnConfig) { c.ScheduleStart = types.MaxScheduleStart + 1 }, wantErr: "schedule_start"},
+		{name: "widest schedule cannot overflow", modify: func(c *types.BurnConfig) {
+			c.ScheduleStart, c.PeriodSeconds, c.FirstSeq, c.LastSeq = types.MaxScheduleStart, types.MaxPeriodSeconds, 0, ^uint32(0)-1
+			c.TotalToBurn = c.AmountPerBurn.MulRaw(int64(c.LastSeq) + 1)
+		}},
 		{name: "bad reserve address", modify: func(c *types.BurnConfig) { c.ReserveAddress = "nope" }, wantErr: "reserve_address"},
 	}
 	for _, tc := range testCases {
@@ -129,6 +137,14 @@ func TestGenesisValidate(t *testing.T) {
 			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}
+}
+
+func TestDueTimeBoundsCannotOverflow(t *testing.T) {
+	cfg := mainnetConfig()
+	cfg.ScheduleStart, cfg.PeriodSeconds = types.MaxScheduleStart, types.MaxPeriodSeconds
+	last := cfg.DueTime(^uint32(0) - 1)
+	require.Positive(t, last)
+	require.Greater(t, last, cfg.DueTime(^uint32(0)-2))
 }
 
 func TestBurnAddressIsAllZero(t *testing.T) {

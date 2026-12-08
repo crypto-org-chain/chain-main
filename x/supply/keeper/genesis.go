@@ -11,6 +11,10 @@ import (
 // InitGenesis initializes the supply module's state from a given genesis state. It
 // runs after bank, so the escrow balance can be checked against the burn accounting.
 func (k Keeper) InitGenesis(ctx sdk.Context, genState types.GenesisState) error {
+	// InitChain does not run ValidateGenesis, and the queries and BeginBlocker rely on a valid schedule.
+	if err := genState.Validate(); err != nil {
+		return fmt.Errorf("invalid %s genesis: %w", types.ModuleName, err)
+	}
 	if genState.BurnConfig == nil {
 		return nil
 	}
