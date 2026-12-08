@@ -231,6 +231,15 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 		s.mustExecQuery(val, func() (sdktestutil.BufferWriter, error) {
 			return tieredrewardstestutil.QueryParamsExec(val.ClientCtx)
 		}, &paramsResp)
+
+		// The genesis target rate is zero, so there is no base outflow and no runway figure.
+		var runwayResp tieredrewardstypes.QueryRewardsPoolRunwayResponse
+		s.mustExecQuery(val, func() (sdktestutil.BufferWriter, error) {
+			return tieredrewardstestutil.QueryRewardsPoolRunwayExec(val.ClientCtx)
+		}, &runwayResp)
+		s.Require().Equal(s.cfg.BondDenom, runwayResp.PoolBalance.Denom)
+		s.Require().True(runwayResp.BaseOutflowPerDay.IsZero())
+		s.Require().Equal(int64(-1), runwayResp.BaseRunwayDays)
 		s.Require().True(paramsResp.Params.TargetBaseRewardsRate.Equal(sdkmath.LegacyZeroDec()))
 
 		var tiersResp tieredrewardstypes.QueryTiersResponse

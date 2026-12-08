@@ -76,6 +76,7 @@ class ModuleAccount(enum.Enum):
     IBCTransfer = "transfer"
     RewardsPool = "rewards_pool"
     KeyRotationFeePool = "key_rotation_fee_pool"
+    ReserveBurn = "reserve_burn"
 
 
 @format_doc_string(

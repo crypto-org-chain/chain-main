@@ -56,19 +56,6 @@
             ],
           },
         },
-        mint: {
-          minter: {
-            inflation: '0.000000000000000000',
-          },
-          params: {
-            blocks_per_year: '6311520',
-            mint_denom: 'basecro',
-            inflation_rate_change: '0',
-            inflation_max: '0',
-            inflation_min: '0',
-            goal_bonded: '1',
-          },
-        },
         slashing: {
           params: {
             downtime_jail_duration: '3600s',

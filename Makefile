@@ -317,9 +317,6 @@ nix-integration-test-byzantine: check-network
 nix-integration-test-gov: check-network 
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m gov"
 
-nix-integration-test-inflation: check-network 
-	nix-shell ./integration_tests/shell.nix --run "pytest -v -m inflation"	
-
 nix-integration-test-base-rewards: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m base_rewards"
 

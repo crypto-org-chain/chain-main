@@ -41,8 +41,12 @@ def _pool_balance(cluster):
     return cluster.balance(pool_addr, DENOM)
 
 
-def _find_topup_event_at_height(cluster, height):
-    """Find EventBaseRewardsTopUp in block results at the given height (if any)."""
+TOPUP_EVENT = "chainmain.tieredrewards.v1.EventBaseRewardsTopUp"
+SHORTFALL_EVENT = "chainmain.tieredrewards.v1.EventBaseRewardsShortfall"
+
+
+def _find_event_at_height(cluster, height, event_type=TOPUP_EVENT):
+    """Find a BeginBlocker event in block results at the given height (if any)."""
     base_port = cluster.config["validators"][0]["base_port"]
     port = rpc_port(base_port)
     url = f"http://127.0.0.1:{port}/block_results?height={height}"
@@ -53,7 +57,7 @@ def _find_topup_event_at_height(cluster, height):
         # Fallback for older CometBFT versions
         events = res.get("result", {}).get("begin_block_events", [])
     for event in events:
-        if event.get("type") == "chainmain.tieredrewards.v1.EventBaseRewardsTopUp":
+        if event.get("type") == event_type:
             attrs = {}
             for attr in event.get("attributes", []):
                 attrs[attr["key"]] = attr["value"]
@@ -61,15 +65,24 @@ def _find_topup_event_at_height(cluster, height):
     return None
 
 
-def _find_recent_topup_event(cluster, amount, lookback=25):
-    """Find a matching EventBaseRewardsTopUp in the last `lookback` blocks."""
+def _find_recent_event(cluster, event_type, cond, lookback=25):
     latest = int(get_sync_info(cluster.status())["latest_block_height"])
-    expected = f'{{"denom":"{DENOM}","amount":"{amount}"}}'
     for h in range(latest, max(1, latest - lookback), -1):
-        ev = _find_topup_event_at_height(cluster, h)
-        if ev is not None and ev.get("top_up") == expected:
+        ev = _find_event_at_height(cluster, h, event_type)
+        if ev is not None and cond(ev):
             return ev
     return None
+
+
+def _coin(amount):
+    return f'{{"denom":"{DENOM}","amount":"{amount}"}}'
+
+
+def _find_recent_topup_event(cluster, amount, lookback=25):
+    """Find a matching EventBaseRewardsTopUp in the last `lookback` blocks."""
+    return _find_recent_event(
+        cluster, TOPUP_EVENT, lambda ev: ev.get("top_up") == _coin(amount), lookback
+    )
 
 
 def _assert_topup_event_emitted(cluster, amount):
@@ -91,9 +104,8 @@ def test_topup_from_pool(cluster):
     """Fund the rewards pool and verify BeginBlocker drains it toward the fee collector.
 
     Asserts the pool balance drops and an EventBaseRewardsTopUp is emitted for the
-    full per-block shortfall (see TOPUP_FULL_SHORTFALL_BASECRO). Genesis disables
-    x/mint inflation (base_rewards.jsonnet), so mint does not refill the fee
-    collector.
+    full per-block shortfall (see TOPUP_FULL_SHORTFALL_BASECRO). Nothing mints, so
+    the fee collector stays empty.
     """
     # Fund the pool from signer1
     pool_addr = module_address(REWARDS_POOL_NAME)
@@ -160,6 +172,17 @@ def test_chain_continues_after_pool_empty(cluster):
         height_after >= height_before + 5
     ), "chain should continue producing blocks with empty pool"
 
+    ev = _find_recent_event(
+        cluster, SHORTFALL_EVENT, lambda ev: ev.get("paid") == _coin(0)
+    )
+    assert ev is not None, "an empty pool must emit EventBaseRewardsShortfall"
+    assert ev["target"] == _coin(TOPUP_FULL_SHORTFALL_BASECRO), ev
+    assert ev["pool_balance"] == _coin(0), ev
+
+    runway = query_command(cluster, TIEREDREWARDS_MODULE, "rewards-pool-runway")
+    assert int(runway["base_outflow_per_day"]) > 0, runway
+    assert int(runway["base_runway_days"]) == 0, runway
+
 
 def test_insufficient_pool_partial_drain(cluster):
     """Test that when pool has less than the shortfall, it drains everything available.
@@ -183,6 +206,24 @@ def test_insufficient_pool_partial_drain(cluster):
         f"pool should be fully drained when insufficient, "
         f"but still has {pool_after} basecro"
     )
+    ev = _find_recent_event(
+        cluster, SHORTFALL_EVENT, lambda ev: ev.get("paid") == _coin(1)
+    )
+    assert ev is not None, "a short pool must emit EventBaseRewardsShortfall"
+
+
+def test_topup_resumes_after_refill(cluster):
+    """A plain transfer to the empty rewards pool resumes full base rewards."""
+    assert _pool_balance(cluster) == 0, "pool should be empty from previous tests"
+    sf = int(TOPUP_FULL_SHORTFALL_BASECRO)
+    rsp = cluster.transfer(
+        cluster.address("signer1"),
+        module_address(REWARDS_POOL_NAME),
+        f"{sf * 20}basecro",
+    )
+    assert rsp["code"] == 0, rsp["raw_log"]
+    wait_for_new_blocks(cluster, 3)
+    _assert_topup_event_emitted(cluster, TOPUP_FULL_SHORTFALL_BASECRO)
 
 
 def test_zero_rate_no_topup(cluster):
@@ -243,51 +284,3 @@ def test_zero_rate_no_topup(cluster):
 
     pool_after = _pool_balance(cluster)
     assert pool_after == pool_before, "pool should be untouched when rate is zero"
-
-
-@pytest.fixture(scope="function")
-def inflation_cluster(worker_index, tmp_path_factory):
-    """Cluster with mint inflation enabled so the fee collector is funded each block."""
-    yield from cluster_fixture(
-        Path(__file__).parent / "configs/base_rewards_inflation.jsonnet",
-        worker_index,
-        tmp_path_factory.mktemp("data"),
-    )
-
-
-def test_fee_collector_sufficient_no_topup(inflation_cluster):
-    """No top-up when the fee collector already covers the per-block target.
-
-    Uses a separate cluster with mint inflation enabled (13%) and a moderate
-    target_base_rewards_rate (3%).  The minted coins each block far exceed the
-    per-block target, so tieredrewards BeginBlocker never draws from the pool.
-
-    BeginBlocker order: mint → tieredrewards → distribution.  After mint runs,
-    the fee collector holds the freshly minted coins.  tieredrewards checks
-    this balance and sees no shortfall, so the pool stays untouched.
-    """
-    cluster = inflation_cluster
-
-    # Fund the rewards pool so we can verify it stays untouched
-    pool_addr = module_address(REWARDS_POOL_NAME)
-    rsp = cluster.transfer(
-        cluster.address("signer1"),
-        pool_addr,
-        "1000000basecro",
-    )
-    assert rsp["code"] == 0, rsp["raw_log"]
-    wait_for_new_blocks(cluster, 1)
-
-    pool_before = _pool_balance(cluster)
-    assert pool_before > 0, "pool should have been funded"
-
-    # Wait for several blocks — tieredrewards BeginBlocker runs each block
-    # but should not top up because the fee collector is well-funded by inflation
-    wait_for_new_blocks(cluster, 5)
-
-    pool_after = _pool_balance(cluster)
-
-    assert pool_after == pool_before, (
-        f"pool should be untouched when fee collector is sufficient; "
-        f"before={pool_before}, after={pool_after}"
-    )
