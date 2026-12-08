@@ -77,7 +77,7 @@ func NewChainMainTestNetworkFixture() network.TestFixture {
 		{
 			Id:            TestTierID,
 			ExitDuration:  TestExitDuration,
-			BonusApy:      sdkmath.LegacyOneDec(),
+			BonusApy:      tieredrewardstypes.MaxRewardsRate(),
 			MinLockAmount: sdkmath.NewInt(1_000_000),
 		},
 	}

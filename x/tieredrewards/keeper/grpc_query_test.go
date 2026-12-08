@@ -27,6 +27,7 @@ func (s *KeeperSuite) resetQueryClient() {
 func (s *KeeperSuite) TestGRPCQueryParams() {
 	customParams := types.NewParams(
 		sdkmath.LegacyNewDecWithPrec(3, 2),
+		types.DefaultBlocksPerYear,
 	)
 	s.keeper.InitGenesis(s.ctx, &types.GenesisState{Params: customParams})
 
@@ -242,6 +243,50 @@ func (s *KeeperSuite) TestGRPCQueryRewardsPoolBalances_WithFunds() {
 	s.Require().Equal(fundAmount, resp.Balances)
 	s.Require().NotEmpty(resp.Address)
 	s.Require().Equal(s.app.AccountKeeper.GetModuleAddress(types.RewardsPoolName).String(), resp.Address)
+}
+
+// --- RewardsPoolRunway ---
+
+func (s *KeeperSuite) TestGRPCQueryRewardsPoolRunway() {
+	bondDenom, err := s.app.StakingKeeper.BondDenom(s.ctx)
+	s.Require().NoError(err)
+	totalBonded, err := s.app.StakingKeeper.TotalValidatorPower(s.ctx)
+	s.Require().NoError(err)
+	s.Require().True(totalBonded.IsPositive())
+
+	// One day of base rewards at 10% for the test chain's bonded amount.
+	rate := sdkmath.LegacyNewDecWithPrec(10, 2)
+	outflow := sdkmath.LegacyNewDecFromInt(totalBonded).Mul(rate).QuoInt64(365).TruncateInt()
+	s.Require().True(outflow.IsPositive())
+
+	testCases := []struct {
+		name        string
+		rate        sdkmath.LegacyDec
+		pool        sdkmath.Int
+		wantOutflow sdkmath.Int
+		wantDays    int64
+	}{
+		{name: "zero rate", rate: sdkmath.LegacyZeroDec(), pool: sdkmath.NewInt(1_000), wantOutflow: sdkmath.ZeroInt(), wantDays: -1},
+		{name: "empty pool", rate: rate, pool: sdkmath.ZeroInt(), wantOutflow: outflow, wantDays: 0},
+		{name: "less than a day", rate: rate, pool: outflow.SubRaw(1), wantOutflow: outflow, wantDays: 0},
+		{name: "exactly 30 days", rate: rate, pool: outflow.MulRaw(30), wantOutflow: outflow, wantDays: 30},
+		{name: "rounds down", rate: rate, pool: outflow.MulRaw(30).Add(outflow.SubRaw(1)), wantOutflow: outflow, wantDays: 30},
+	}
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			s.Require().NoError(s.keeper.Params.Set(s.ctx, types.NewParams(tc.rate, types.DefaultBlocksPerYear)))
+			if tc.pool.IsPositive() {
+				s.Require().NoError(testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, sdk.NewCoins(sdk.NewCoin(bondDenom, tc.pool))))
+			}
+
+			resp, err := s.queryClient.RewardsPoolRunway(s.ctx.Context(), &types.QueryRewardsPoolRunwayRequest{})
+			s.Require().NoError(err)
+			s.Require().Equal(sdk.NewCoin(bondDenom, tc.pool), resp.PoolBalance)
+			s.Require().Equal(tc.wantOutflow, resp.BaseOutflowPerDay)
+			s.Require().Equal(tc.wantDays, resp.BaseRunwayDays)
+		})
+	}
 }
 
 // --- EstimatePositionRewards ---

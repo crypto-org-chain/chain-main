@@ -27,7 +27,9 @@ local validator = import 'validator.jsonnet';
         },
         tieredrewards: {
           params: {
-            target_base_rewards_rate: '1.000000000000000000',
+            // Highest per-block payout the bounds allow (10% at the blocks_per_year floor).
+            target_base_rewards_rate: '0.100000000000000000',
+            blocks_per_year: '3155760',
           },
         },
       },

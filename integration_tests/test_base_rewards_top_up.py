@@ -19,8 +19,8 @@ DENOM = "basecro"
 REWARDS_POOL_NAME = "rewards_pool"
 MSG_UPDATE_PARAMS = "/chainmain.tieredrewards.v1.MsgUpdateParams"
 
-# Per-block top-up when fee collector is ~0: trunc(2e9 * 1.0 / 63115); see abci.go.
-TOPUP_FULL_SHORTFALL_BASECRO = "31688"
+# Per-block top-up when fee collector is ~0: trunc(2e9 * 0.1 / 3155760); see abci.go.
+TOPUP_FULL_SHORTFALL_BASECRO = "63"
 
 pytestmark = pytest.mark.base_rewards
 
@@ -81,9 +81,10 @@ def test_params_query(cluster):
     """Test querying tieredrewards parameters"""
     params = query_command(cluster, TIEREDREWARDS_MODULE, PARAMS)["params"]
     assert "target_base_rewards_rate" in params
-    # Genesis: max valid rate 1.0; mint BPY 63115 matches prior per-block economics.
+    # Genesis: max valid rate 0.1 at the blocks_per_year floor.
     rate = float(params["target_base_rewards_rate"])
-    assert rate == 1.0
+    assert rate == 0.1
+    assert int(params["blocks_per_year"]) == 3155760
 
 
 def test_topup_from_pool(cluster):
@@ -187,7 +188,7 @@ def test_insufficient_pool_partial_drain(cluster):
 def test_zero_rate_no_topup(cluster):
     """With target rate = 0, the pool is not drained by top-up.
 
-    First fund the pool and verify it drains under the default target rate (1.0).
+    First fund the pool and verify it drains under the default target rate (0.1).
     After a gov proposal sets target_base_rewards_rate to 0, the pool balance
     stays flat.
     """
@@ -204,7 +205,7 @@ def test_zero_rate_no_topup(cluster):
     pool_after_fund = _pool_balance(cluster)
     assert pool_after_fund > 0, "pool should have been funded"
 
-    # Pool drains while target_base_rewards_rate is still the genesis default (1.0).
+    # Pool drains while target_base_rewards_rate is still the genesis default (0.1).
     wait_for_new_blocks(cluster, 3)
     pool_after_drain = _pool_balance(cluster)
     assert pool_after_drain < pool_after_fund, "pool should have been drained"

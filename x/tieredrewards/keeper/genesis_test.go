@@ -74,7 +74,7 @@ func (s *KeeperSuite) TestInitExportGenesis_FullRoundTrip() {
 	pos3.TriggerExit(now.Add(-time.Hour), time.Hour*24)
 
 	genesisState := &types.GenesisState{
-		Params:         types.DefaultParams(),
+		Params:         types.NewParams(sdkmath.LegacyNewDecWithPrec(3, 2), 5_000_000),
 		Tiers:          []types.Tier{tier1, tier2},
 		Positions:      []types.Position{pos1, pos2, pos3},
 		NextPositionId: 4,
@@ -105,6 +105,7 @@ func (s *KeeperSuite) TestInitExportGenesis_FullRoundTrip() {
 
 	exported := s.keeper.ExportGenesis(s.ctx)
 	s.Require().Equal(genesisState.Params.TargetBaseRewardsRate.String(), exported.Params.TargetBaseRewardsRate.String())
+	s.Require().Equal(genesisState.Params.BlocksPerYear, exported.Params.BlocksPerYear)
 	s.Require().Len(exported.Tiers, 2)
 	s.Require().Len(exported.Positions, 3)
 	s.Require().Equal(uint64(4), exported.NextPositionId)

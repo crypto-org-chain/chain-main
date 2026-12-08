@@ -369,7 +369,6 @@ func New(
 		appCodec,
 		runtime.NewKVStoreService(keys[tieredrewardstypes.StoreKey]),
 		authAddr,
-		app.MintKeeper,
 		app.StakingKeeper,
 		app.AccountKeeper,
 		app.BankKeeper,

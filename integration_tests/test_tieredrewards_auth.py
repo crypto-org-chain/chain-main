@@ -457,21 +457,21 @@ def test_delete_tier_after_withdraw(cluster):
 
 
 def test_update_params(cluster):
-    """MsgUpdateParams sets target_base_rewards_rate to 0.23"""
+    """MsgUpdateParams sets target_base_rewards_rate to 0.08"""
     params = query_command(cluster, MODULE, "params")["params"]
-    params["target_base_rewards_rate"] = "0.230000000000000000"
+    params["target_base_rewards_rate"] = "0.080000000000000000"
 
     rsp = submit_gov_proposal(
         cluster,
         "community",
         MSG_UPDATE_PARAMS,
         {"params": params},
-        title="Set rate to 0.23",
-        summary="Set target_base_rewards_rate to 0.23",
+        title="Set rate to 0.08",
+        summary="Set target_base_rewards_rate to 0.08",
     )
     approve_proposal(cluster, rsp, msg=MSG_UPDATE_PARAMS)
 
     updated = query_command(cluster, MODULE, "params")["params"]
     assert (
-        float(updated["target_base_rewards_rate"]) == 0.23
-    ), "target_base_rewards_rate should be 0.23 after governance update"
+        float(updated["target_base_rewards_rate"]) == 0.08
+    ), "target_base_rewards_rate should be 0.08 after governance update"
