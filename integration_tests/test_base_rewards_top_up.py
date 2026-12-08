@@ -177,6 +177,7 @@ def test_chain_continues_after_pool_empty(cluster):
     )
     assert ev is not None, "an empty pool must emit EventBaseRewardsShortfall"
     assert ev["target"] == _coin(TOPUP_FULL_SHORTFALL_BASECRO), ev
+    assert ev["fee_portion"] == _coin(0), ev
     assert ev["pool_balance"] == _coin(0), ev
 
     runway = query_command(cluster, TIEREDREWARDS_MODULE, "rewards-pool-runway")

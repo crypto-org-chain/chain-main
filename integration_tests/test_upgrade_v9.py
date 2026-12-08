@@ -7,6 +7,7 @@ from pathlib import Path
 
 import requests
 from dateutil.parser import isoparse
+from pystarport.ports import api_port, rpc_port
 
 from .cosmoscli import CosmosCLI
 from .key_rotation_helpers import (
@@ -613,6 +614,16 @@ def assert_v9_reserve_burn(cluster, ctx):
     records = _supply_query(cli, "reserve-burn-records")["records"]
     assert [int(r["seq"]) for r in records] == list(range(1, len(records) + 1))
     assert all(int(r["burned_amount"]) == RESERVE_PER_BURN for r in records), records
+    # every record matches the EventReserveBurn of the block that ran it
+    for r in records:
+        events = [
+            ev
+            for ev in _reserve_burn_events(cluster, int(r["height"]))
+            if int(ev["seq"]) == int(r["seq"])
+        ]
+        assert len(events) == 1, (r, events)
+        assert int(events[0]["burned"]) == RESERVE_PER_BURN, events[0]
+        assert int(events[0]["due"]) == RESERVE_PER_BURN, events[0]
 
     status = _supply_query(cli, "reserve-burn")
     summary = _supply_query(cli, "summary")
@@ -636,10 +647,27 @@ def assert_v9_reserve_burn(cluster, ctx):
     assert cluster.balance(escrow, DENOM) <= escrow_before
 
     # mint, inflation and liquid supply endpoints are gone
-    for args in (("mint", "params"), ("inflation", "params"), ("supply", "liquid")):
-        try:
-            cli.raw("query", *args, node=cli.node_rpc, output="json")
-        except AssertionError:
-            continue
-        raise AssertionError(f"query {' '.join(args)} must fail after v9")
+    api = f"http://127.0.0.1:{api_port(cluster.base_port(0))}"
+    for path in (
+        "/cosmos/mint/v1beta1/params",
+        "/cosmos/mint/v1beta1/inflation",
+        "/chainmain/supply/v1/liquid",
+        "/chainmain/inflation/v1/params",
+    ):
+        rsp = requests.get(api + path)
+        assert rsp.status_code in (404, 501), (path, rsp.status_code, rsp.text)
+    rsp = requests.get(api + "/chainmain/supply/v1/summary")
+    assert rsp.status_code == 200, rsp.text
     assert cluster.balance(module_address("mint"), DENOM) == 0
+
+
+def _reserve_burn_events(cluster, height):
+    """EventReserveBurn attributes emitted by the BeginBlocker at height."""
+    url = f"http://127.0.0.1:{rpc_port(cluster.base_port(0))}/block_results"
+    res = requests.get(url, params={"height": height}).json()["result"]
+    events = res.get("finalize_block_events") or []
+    return [
+        {attr["key"]: attr["value"].strip('"') for attr in ev["attributes"]}
+        for ev in events
+        if ev["type"] == "chainmain.supply.v1.EventReserveBurn"
+    ]
