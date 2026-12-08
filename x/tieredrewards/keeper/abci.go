@@ -96,7 +96,8 @@ func (k Keeper) topUpBaseRewards(ctx context.Context) error {
 			"pool_balance", poolBalance.Amount.String(),
 		)
 		if err := sdkCtx.EventManager().EmitTypedEvent(&types.EventBaseRewardsShortfall{
-			Target:      sdk.NewCoin(bondDenom, shortFallAmount),
+			Target:      sdk.NewCoin(bondDenom, targetStakersRewardPerBlock.TruncateInt()),
+			FeePortion:  sdk.NewCoin(bondDenom, defaultStakersRewardPerBlock.TruncateInt()),
 			Paid:        sdk.NewCoin(bondDenom, topUpAmount),
 			PoolBalance: poolBalance,
 		}); err != nil {

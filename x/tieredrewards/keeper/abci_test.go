@@ -11,6 +11,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
+	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
 // ctxWithVoteInfos sets the vote infos for the context
@@ -46,11 +47,23 @@ func (s *KeeperSuite) drainFeeCollector() {
 	}
 }
 
-// setExtremeRate sets an extreme target rate (10000%) and returns the params.
-func (s *KeeperSuite) setExtremeRate() types.Params {
+// rateTestStake is delegated so that the highest valid rate gives a per-block target of
+// about 3.17M basecro: 1e14 × 10% / 3,155,760.
+var rateTestStake = sdkmath.NewInt(100_000_000_000_000)
+
+// setMaxRate sets the highest rate validation allows (10% at the blocks_per_year floor)
+// and bonds enough stake for the per-block target to be meaningful.
+func (s *KeeperSuite) setMaxRate() types.Params {
 	s.T().Helper()
-	params := types.NewParams(sdkmath.LegacyNewDec(100), types.DefaultBlocksPerYear)
-	err := s.keeper.Params.Set(s.ctx, params)
+	params := types.NewParams(types.MaxRewardsRate(), types.MinBlocksPerYear)
+	s.Require().NoError(s.keeper.SetParams(s.ctx, params))
+
+	vals, err := s.app.StakingKeeper.GetBondedValidatorsByPower(s.ctx)
+	s.Require().NoError(err)
+	s.Require().NotEmpty(vals)
+	delegator := sdk.AccAddress("rate_test_delegator_")
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, delegator, sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, rateTestStake))))
+	_, err = s.app.StakingKeeper.Delegate(s.ctx, delegator, rateTestStake, stakingtypes.Unbonded, vals[0], true)
 	s.Require().NoError(err)
 	return params
 }
@@ -71,22 +84,34 @@ func (s *KeeperSuite) TestBeginBlocker_ZeroRate() {
 	s.Require().Equal(poolBefore.Amount, poolAfter.Amount)
 }
 
-// TestBeginBlocker_EmptyPool verifies that BeginBlocker skips gracefully
-// when the pool has no funds.
+// TestBeginBlocker_EmptyPool verifies that an empty pool pays nothing, reports the
+// shortfall and does not fail the block.
 func (s *KeeperSuite) TestBeginBlocker_EmptyPool() {
 	s.ctx = s.ctxWithVoteInfos()
-	s.setExtremeRate()
+	s.setMaxRate()
 	s.drainFeeCollector()
+	poolAddr := s.app.AccountKeeper.GetModuleAddress(types.RewardsPoolName)
+	s.Require().True(s.app.BankKeeper.GetBalance(s.ctx, poolAddr, sdk.DefaultBondDenom).IsZero())
 
-	err := s.keeper.BeginBlocker(s.ctx)
-	s.Require().NoError(err)
+	ctx := s.ctx.WithEventManager(sdk.NewEventManager())
+	s.Require().NoError(s.keeper.BeginBlocker(ctx))
+
+	s.Require().True(s.app.BankKeeper.GetBalance(ctx, poolAddr, sdk.DefaultBondDenom).IsZero())
+	shortfalls := s.typedEvents(ctx, proto.MessageName(&types.EventBaseRewardsShortfall{}))
+	s.Require().Len(shortfalls, 1)
+	ev, ok := shortfalls[0].(*types.EventBaseRewardsShortfall)
+	s.Require().True(ok)
+	s.Require().Equal(s.expectedTopUpTarget(), ev.Target.Amount)
+	s.Require().True(ev.Target.Amount.IsPositive())
+	s.Require().True(ev.Paid.IsZero())
+	s.Require().Empty(s.typedEvents(ctx, proto.MessageName(&types.EventBaseRewardsTopUp{})))
 }
 
 // TestBeginBlocker_TopUpFromPool verifies that the pool is drained
 // by the exact shortfall amount when there's a shortfall.
 func (s *KeeperSuite) TestBeginBlocker_TopUpFromPool() {
 	s.ctx = s.ctxWithVoteInfos()
-	params := s.setExtremeRate()
+	params := s.setMaxRate()
 
 	// Clear the fee collector so there's a guaranteed shortfall
 	feeCollectorAddr := s.app.AccountKeeper.GetModuleAccount(s.ctx, authtypes.FeeCollectorName).GetAddress()
@@ -126,7 +151,7 @@ func (s *KeeperSuite) TestBeginBlocker_TopUpFromPool() {
 // but not enough funds, it drains what's available.
 func (s *KeeperSuite) TestBeginBlocker_InsufficientPool() {
 	s.ctx = s.ctxWithVoteInfos()
-	s.setExtremeRate()
+	s.setMaxRate()
 	s.drainFeeCollector()
 
 	// Fund pool with a small amount that is less than the shortfall
@@ -152,7 +177,7 @@ func (s *KeeperSuite) TestBeginBlocker_InsufficientPool() {
 // when the fee collector already has enough to cover the target.
 func (s *KeeperSuite) TestBeginBlocker_FeeCollectorSufficient() {
 	s.ctx = s.ctxWithVoteInfos()
-	s.setExtremeRate()
+	s.setMaxRate()
 
 	// Fund the pool so we can verify it stays untouched
 	poolFund := sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdkmath.NewInt(1_000_000_000)))
@@ -208,7 +233,7 @@ func (s *KeeperSuite) TestBeginBlocker_DustGoesToLastValidator() {
 		{Validator: abci.Validator{Address: secondConsAddr, Power: 6}},
 	})
 
-	s.setExtremeRate()
+	s.setMaxRate()
 	s.drainFeeCollector()
 
 	poolFund := sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdkmath.NewInt(1_000_000_000)))
@@ -308,7 +333,7 @@ func (s *KeeperSuite) TestBeginBlocker_ShortfallEvents() {
 	poolAddr := s.app.AccountKeeper.GetModuleAddress(types.RewardsPoolName)
 
 	s.ctx = s.ctxWithVoteInfos()
-	s.setExtremeRate()
+	s.setMaxRate()
 	s.drainFeeCollector()
 	target := s.expectedTopUpTarget()
 	s.Require().True(target.GT(sdkmath.OneInt()))
@@ -325,7 +350,7 @@ func (s *KeeperSuite) TestBeginBlocker_ShortfallEvents() {
 	shortfalls := s.typedEvents(ctx, shortfallType)
 	s.Require().Len(shortfalls, 1)
 	s.Require().Equal(&types.EventBaseRewardsShortfall{
-		Target: bond(target), Paid: bond(sdkmath.ZeroInt()), PoolBalance: bond(sdkmath.ZeroInt()),
+		Target: bond(target), FeePortion: bond(sdkmath.ZeroInt()), Paid: bond(sdkmath.ZeroInt()), PoolBalance: bond(sdkmath.ZeroInt()),
 	}, shortfalls[0])
 	s.Require().Empty(s.typedEvents(ctx, topUpType))
 
@@ -337,7 +362,7 @@ func (s *KeeperSuite) TestBeginBlocker_ShortfallEvents() {
 	shortfalls = s.typedEvents(ctx, shortfallType)
 	s.Require().Len(shortfalls, 1)
 	s.Require().Equal(&types.EventBaseRewardsShortfall{
-		Target: bond(target), Paid: bond(short), PoolBalance: bond(short),
+		Target: bond(target), FeePortion: bond(sdkmath.ZeroInt()), Paid: bond(short), PoolBalance: bond(short),
 	}, shortfalls[0])
 	topUps := s.typedEvents(ctx, topUpType)
 	s.Require().Len(topUps, 1)
@@ -364,7 +389,7 @@ func (s *KeeperSuite) TestBeginBlocker_ShortfallEvents() {
 // minus the fee portion after community tax.
 func (s *KeeperSuite) TestBeginBlocker_FeePortionReducesTopUp() {
 	s.ctx = s.ctxWithVoteInfos()
-	s.setExtremeRate()
+	s.setMaxRate()
 	s.drainFeeCollector()
 	target := s.expectedTopUpTarget()
 	bond := func(amt sdkmath.Int) sdk.Coin { return sdk.NewCoin(sdk.DefaultBondDenom, amt) }
@@ -385,4 +410,30 @@ func (s *KeeperSuite) TestBeginBlocker_FeePortionReducesTopUp() {
 	s.Require().Equal(bond(feePortion), ev.FeePortion)
 	s.Require().True(ev.TopUp.Amount.Sub(target.Sub(feePortion)).Abs().LTE(sdkmath.OneInt()),
 		"top-up %s, want target %s minus fee portion %s", ev.TopUp.Amount, target, feePortion)
+}
+
+// TestBeginBlocker_ShortfallWithFees checks the shortfall event reads like the top-up
+// event: the unpaid amount is target - fee_portion - paid.
+func (s *KeeperSuite) TestBeginBlocker_ShortfallWithFees() {
+	s.ctx = s.ctxWithVoteInfos()
+	s.setMaxRate()
+	s.drainFeeCollector()
+	target := s.expectedTopUpTarget()
+	fees := target.QuoRaw(2)
+	s.Require().NoError(testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, authtypes.FeeCollectorName, sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, fees))))
+	communityTax, err := s.app.DistrKeeper.GetCommunityTax(s.ctx)
+	s.Require().NoError(err)
+	feePortion := sdkmath.LegacyNewDecFromInt(fees).MulTruncate(sdkmath.LegacyOneDec().Sub(communityTax)).TruncateInt()
+
+	ctx := s.ctx.WithEventManager(sdk.NewEventManager())
+	s.Require().NoError(s.keeper.BeginBlocker(ctx))
+	shortfalls := s.typedEvents(ctx, proto.MessageName(&types.EventBaseRewardsShortfall{}))
+	s.Require().Len(shortfalls, 1)
+	ev, ok := shortfalls[0].(*types.EventBaseRewardsShortfall)
+	s.Require().True(ok)
+	s.Require().Equal(target, ev.Target.Amount)
+	s.Require().Equal(feePortion, ev.FeePortion.Amount)
+	s.Require().True(ev.Paid.IsZero())
+	unpaid := ev.Target.Amount.Sub(ev.FeePortion.Amount).Sub(ev.Paid.Amount)
+	s.Require().True(unpaid.IsPositive())
 }

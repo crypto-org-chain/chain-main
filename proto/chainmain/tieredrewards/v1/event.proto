@@ -43,8 +43,9 @@ message EventBaseRewardsTopUp {
 }
 
 // EventBaseRewardsShortfall is emitted when the rewards pool cannot pay the full base rewards top-up.
+// The unpaid amount is target - fee_portion - paid.
 message EventBaseRewardsShortfall {
-  // target is the top-up the pool was asked to pay: the per-block target minus the fee portion.
+  // target is the per-block staker reward implied by target_base_rewards_rate and blocks_per_year.
   cosmos.base.v1beta1.Coin target = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 
   // paid is what the pool actually paid; it may be zero.
@@ -52,6 +53,9 @@ message EventBaseRewardsShortfall {
 
   // pool_balance is the rewards pool balance in the bond denom before the payment.
   cosmos.base.v1beta1.Coin pool_balance = 3 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+
+  // fee_portion is the part of the target covered by the fee collector, after community tax.
+  cosmos.base.v1beta1.Coin fee_portion = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
 }
 
 // EventPositionCreated is emitted when a new position is created via MsgLockTier.
