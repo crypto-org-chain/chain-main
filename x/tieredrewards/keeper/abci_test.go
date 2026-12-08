@@ -35,7 +35,6 @@ func (s *KeeperSuite) ctxWithVoteInfos() sdk.Context {
 }
 
 // drainFeeCollector moves all fee collector funds to a random address.
-// fee collector has totalSupply(~100T) × inflation(0.13) / BlocksPerYear(6311520) ≈ 2059726 from genesis
 func (s *KeeperSuite) drainFeeCollector() {
 	s.T().Helper()
 	feeCollectorAddr := s.app.AccountKeeper.GetModuleAccount(s.ctx, authtypes.FeeCollectorName).GetAddress()
@@ -103,6 +102,7 @@ func (s *KeeperSuite) TestBeginBlocker_TopUpFromPool() {
 		Quo(sdkmath.LegacyNewDec(int64(params.BlocksPerYear))).
 		TruncateInt()
 
+	s.fundRewardsPool(expectedShortfall.MulRaw(10), sdk.DefaultBondDenom)
 	poolAddr := s.app.AccountKeeper.GetModuleAddress(types.RewardsPoolName)
 	poolBefore := s.app.BankKeeper.GetBalance(s.ctx, poolAddr, sdk.DefaultBondDenom)
 	s.Require().True(poolBefore.Amount.GTE(expectedShortfall),
@@ -158,6 +158,10 @@ func (s *KeeperSuite) TestBeginBlocker_FeeCollectorSufficient() {
 	poolFund := sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdkmath.NewInt(1_000_000_000)))
 	err := testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, poolFund)
 	s.Require().NoError(err)
+
+	// Fees covering twice the per-block target, even after community tax.
+	fees := s.expectedTopUpTarget().MulRaw(4)
+	s.Require().NoError(testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, authtypes.FeeCollectorName, sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, fees))))
 
 	poolAddr := s.app.AccountKeeper.GetModuleAddress(types.RewardsPoolName)
 	poolBefore := s.app.BankKeeper.GetBalance(s.ctx, poolAddr, sdk.DefaultBondDenom)

@@ -13,6 +13,7 @@ import (
 	dbm "github.com/cosmos/cosmos-db"
 	"github.com/crypto-org-chain/chain-main/v8/app"
 	"github.com/crypto-org-chain/chain-main/v8/testutil"
+	supplytypes "github.com/crypto-org-chain/chain-main/v8/x/supply/types"
 	tieredrewardstypes "github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 	memiavlstore "github.com/crypto-org-chain/cronos-store/store"
 	memiavlrootmulti "github.com/crypto-org-chain/cronos-store/store/rootmulti"
@@ -39,7 +40,6 @@ import (
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
-	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 )
@@ -164,10 +164,14 @@ func (suite *AppTestSuite) TestUpdateExpeditedParams() {
 
 // Module consensus versions a v8 chain holds for the modules v9 migrates.
 var v8ModuleVersions = map[string]uint64{
-	authtypes.ModuleName:    5,
-	stakingtypes.ModuleName: 5,
-	minttypes.ModuleName:    2,
-	feegrant.ModuleName:     2,
+	authtypes.ModuleName:          5,
+	stakingtypes.ModuleName:       5,
+	feegrant.ModuleName:           2,
+	supplytypes.ModuleName:        1,
+	tieredrewardstypes.ModuleName: 2,
+	// Removed in v9; their entries stay in the stored version map and RunMigrations ignores them.
+	"mint":      2,
+	"inflation": 1,
 }
 
 func stripProtoField(bz []byte, field protowire.Number) []byte {
@@ -199,7 +203,6 @@ func (suite *AppTestSuite) stripStoredProtoField(storeKey string, key []byte, fi
 func (suite *AppTestSuite) TestV9UpgradeHandler() {
 	const (
 		stakingKeyRotationFeeField = 7
-		mintMaxSupplyField         = 7
 	)
 	var (
 		feePool         = stakingtypes.KeyRotationFeePoolName
@@ -276,21 +279,6 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 				has, err := collections.Item[uint64](suite.app.AccountKeeper.AccountNumber).Has(suite.ctx)
 				suite.Require().NoError(err)
 				suite.Require().False(has)
-			},
-		},
-		{
-			name: "mint params gain an unlimited max supply",
-			malleate: func() {
-				suite.stripStoredProtoField(minttypes.StoreKey, minttypes.ParamsKey.Bytes(), mintMaxSupplyField)
-				params, err := suite.app.MintKeeper.Params.Get(suite.ctx)
-				suite.Require().NoError(err)
-				suite.Require().True(params.MaxSupply.IsNil())
-			},
-			check: func() {
-				params, err := suite.app.MintKeeper.Params.Get(suite.ctx)
-				suite.Require().NoError(err)
-				suite.Require().False(params.MaxSupply.IsNil())
-				suite.Require().True(params.MaxSupply.IsZero())
 			},
 		},
 		{
@@ -400,7 +388,12 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 
 			migrated, err := suite.app.UpgradeKeeper.GetModuleVersionMap(suite.ctx)
 			suite.Require().NoError(err)
-			suite.Require().Equal(suite.app.ModuleManager.GetVersionMap(), migrated)
+			want := suite.app.ModuleManager.GetVersionMap()
+			// The upgrade keeper cannot delete entries, so the removed modules keep their v8 versions.
+			want["mint"], want["inflation"] = v8ModuleVersions["mint"], v8ModuleVersions["inflation"]
+			suite.Require().Equal(want, migrated)
+			suite.Require().Equal(uint64(2), migrated[supplytypes.ModuleName])
+			suite.Require().Equal(uint64(3), migrated[tieredrewardstypes.ModuleName])
 
 			// ML-DSA validator keys stay disabled until governance adds the key type.
 			consensusParams, err := suite.app.ConsensusParamsKeeper.ParamsStore.Get(suite.ctx)
@@ -480,6 +473,10 @@ func (suite *AppTestSuite) TestV9StoreUpgrades() {
 				for _, name := range []string{"capability", "feeibc", "params", "nonfungibletokentransfer"} {
 					v8Store.MountStoreWithDB(storetypes.NewKVStoreKey(name), storetypes.StoreTypeIAVL, nil)
 				}
+			}
+			// x/mint and x/inflation are mounted on every v8 node and removed by v9.
+			for _, name := range []string{"mint", "inflation"} {
+				v8Store.MountStoreWithDB(storetypes.NewKVStoreKey(name), storetypes.StoreTypeIAVL, nil)
 			}
 			keys, _, _ := app.StoreKeys()
 			for _, key := range keys {

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	supplytypes "github.com/crypto-org-chain/chain-main/v8/x/supply/types"
+
 	"cosmossdk.io/math"
 
 	"github.com/cosmos/cosmos-sdk/codec"
@@ -64,6 +66,11 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 		if err := EnsureModuleAccountIfExists(sdkCtx, app.AccountKeeper, stakingtypes.KeyRotationFeePoolName, authtypes.Burner); err != nil {
 			return map[string]uint64{}, fmt.Errorf("v9 key rotation fee pool: %w", err)
 		}
+		// The escrow address is prefunded by a plain send before the upgrade, which creates a base account there.
+		if err := EnsureModuleAccountIfExists(sdkCtx, app.AccountKeeper, supplytypes.ReserveBurnAccount, authtypes.Burner); err != nil {
+			return map[string]uint64{}, fmt.Errorf("v9 reserve burn escrow: %w", err)
+		}
+		app.AccountKeeper.GetModuleAccount(ctx, supplytypes.ReserveBurnAccount)
 
 		sdkCtx.Logger().Info("v9: running module migrations...")
 		m, err := app.ModuleManager.RunMigrations(ctx, app.configurator, fromVM)
@@ -85,6 +92,11 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 			return map[string]uint64{}, err
 		}
 
+		if err := app.seedReserveBurn(sdkCtx, bondDenom); err != nil {
+			return map[string]uint64{}, fmt.Errorf("v9 reserve burn: %w", err)
+		}
+		app.removeMintModuleAccount(sdkCtx)
+
 		sdkCtx.Logger().Info("v9: upgrade completed", "plan", plan.Name, "version_map", m)
 		return m, nil
 	})
@@ -94,9 +106,9 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 		panic(fmt.Sprintf("failed to read upgrade info from disk %s", err))
 	}
 	if upgradeInfo.Name == UpgradeV9PlanName && !app.UpgradeKeeper.IsSkipHeight(upgradeInfo.Height) {
-		// memiavl refuses unmounted trees: x/group's, and those v7 and v8 unmounted without deleting.
+		// memiavl refuses unmounted trees: x/group's, those v7 and v8 unmounted without deleting, and x/mint's and x/inflation's.
 		storeUpgrades := storetypes.StoreUpgrades{
-			Deleted: []string{"group", "capability", "feeibc", "params", "nonfungibletokentransfer"},
+			Deleted: []string{"group", "capability", "feeibc", "params", "nonfungibletokentransfer", "mint", "inflation"},
 		}
 		app.SetStoreLoader(upgradetypes.UpgradeStoreLoader(upgradeInfo.Height, &storeUpgrades))
 	}

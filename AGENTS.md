@@ -13,7 +13,7 @@ Crypto.org Chain (`chain-main`) — a Cosmos SDK based blockchain. The daemon bi
 
 - `app/` — application wiring: `app.go`, `ante.go`, `encoding.go`, `genesis.go`, `upgrades.go`, `export.go`
 - `cmd/chain-maind/` — CLI entrypoint
-- `x/` — custom modules: `chainmain`, `inflation`, `nft`, `nft-transfer`, `supply`, `tieredrewards`
+- `x/` — custom modules: `chainmain`, `legacy/paramsproposal` (codec only), `nft`, `nft-transfer`, `supply`, `tieredrewards`
 - `proto/` — protobuf definitions; `third_party/` vendored protos
 - `integration_tests/` — Python (pytest) integration tests, driven via Nix
 - `pystarport/` — local devnet tooling

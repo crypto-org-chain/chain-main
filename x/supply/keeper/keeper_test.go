@@ -154,8 +154,9 @@ func (s *KeeperSuite) TestNoConfigIsNoOp() {
 	_, after, _ := s.keeper.EffectiveSupply(s.ctx, s.bondDenom)
 	s.Require().Equal(bankSupply, after)
 
-	// Without a configuration there is no cap: supply can grow freely.
-	s.Require().NoError(s.app.BankKeeper.MintCoins(s.ctx, "transfer", s.bond(math.NewInt(1_000_000))))
+	// Without a configuration there is no cap: effective supply can rise freely.
+	s.fundBurnAddress(math.NewInt(1_000_000))
+	s.moveOutOfBurnAddress(math.NewInt(1_000_000))
 	s.Require().NotPanics(func() { s.beginBlock(s.ctx) })
 
 	resp, err := s.queryClient.SupplySummary(s.ctx, &types.QuerySupplySummaryRequest{})
@@ -315,13 +316,31 @@ func (s *KeeperSuite) TestFailedBurnIsRetried() {
 	s.assertInvariants(cfg)
 }
 
+func (s *KeeperSuite) fundBurnAddress(amt math.Int) {
+	s.T().Helper()
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, types.BurnAddress(), s.bond(amt)))
+}
+
+// moveOutOfBurnAddress does what nobody can do without the all-zero key: it is the only
+// way left to raise effective supply once minting the bond denom is disabled.
+func (s *KeeperSuite) moveOutOfBurnAddress(amt math.Int) {
+	s.T().Helper()
+	s.Require().NoError(s.app.BankKeeper.SendCoins(s.ctx, types.BurnAddress(), sdk.AccAddress("burn_address_thief__"), s.bond(amt)))
+}
+
+func (s *KeeperSuite) TestMintingBondDenomIsRejected() {
+	err := s.app.BankKeeper.MintCoins(s.ctx, "transfer", s.bond(math.OneInt()))
+	s.Require().ErrorContains(err, "minting "+s.bondDenom+" is disabled")
+	s.Require().NoError(s.app.BankKeeper.MintCoins(s.ctx, "transfer", sdk.NewCoins(sdk.NewInt64Coin("ibc/voucher", 1))))
+}
+
 func (s *KeeperSuite) TestCapCheckHalts() {
 	perBurn := math.NewInt(1_000)
+	s.fundBurnAddress(perBurn)
 	cfg := s.seedConfig(perBurn, perBurn.MulRaw(testSlots), math.ZeroInt())
 	s.Require().NotPanics(func() { s.beginBlock(s.at(testFirstSeq)) })
 
-	// Supply can only exceed the cap if something mints the bond denom.
-	s.Require().NoError(s.app.BankKeeper.MintCoins(s.ctx, "transfer", s.bond(perBurn)))
+	s.moveOutOfBurnAddress(perBurn)
 	effective, _, _ := s.keeper.EffectiveSupply(s.ctx, s.bondDenom)
 	maxSupply := cfg.MaxSupply(s.totalBurned())
 	s.Require().Equal(maxSupply.Add(perBurn), effective)
