@@ -513,6 +513,20 @@ func (s *KeeperSuite) TestGenesisRoundTrip() {
 	s.Require().ErrorContains(s.keeper.InitGenesis(s.ctx, *exported), "must equal prefunded + swept")
 }
 
+func (s *KeeperSuite) TestInitGenesisAcceptsPreV9EmptyGenesis() {
+	var gs types.GenesisState
+	s.Require().NoError(s.app.AppCodec().UnmarshalJSON([]byte(`{}`), &gs))
+	s.Require().True(gs.TotalBurned.IsNil())
+	s.Require().NoError(s.keeper.InitGenesis(s.ctx, gs))
+	_, found, err := s.keeper.GetBurnConfig(s.ctx)
+	s.Require().NoError(err)
+	s.Require().False(found)
+
+	exported, err := s.keeper.ExportGenesis(s.ctx)
+	s.Require().NoError(err)
+	s.Require().Equal(types.DefaultGenesis(), exported)
+}
+
 func (s *KeeperSuite) TestMigrate1to2DeletesVestingAccounts() {
 	store := runtime.NewKVStoreService(s.app.GetKey(types.StoreKey)).OpenKVStore(s.ctx)
 	s.Require().NoError(store.Set(types.VestingAccountsKey, []byte{0x0a, 0x01, 0x61}))

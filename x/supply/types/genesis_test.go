@@ -121,6 +121,11 @@ func TestGenesisValidate(t *testing.T) {
 	}{
 		{name: "valid", modify: func(*types.GenesisState) {}},
 		{name: "default", modify: func(g *types.GenesisState) { *g = *types.DefaultGenesis() }},
+		{name: "pre-v9 empty genesis", modify: func(g *types.GenesisState) { *g = types.GenesisState{} }},
+		{name: "negative total without config", modify: func(g *types.GenesisState) {
+			*g = types.GenesisState{TotalBurned: math.NewInt(-1)}
+		}, wantErr: "without a burn_config"},
+		{name: "nil total with config", modify: func(g *types.GenesisState) { g.TotalBurned = math.Int{} }, wantErr: "total_burned"},
 		{name: "schedule complete", modify: func(g *types.GenesisState) { g.NextBurnSeq = 61 }},
 		{name: "progress without config", modify: func(g *types.GenesisState) { g.BurnConfig = nil }, wantErr: "without a burn_config"},
 		{name: "config without anchor", modify: func(g *types.GenesisState) { g.BurnConfig.MaxSupplyAnchor = math.ZeroInt() }, wantErr: "max_supply_anchor"},

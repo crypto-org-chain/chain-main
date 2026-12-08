@@ -14,15 +14,17 @@ func DefaultGenesis() *GenesisState {
 // Validate performs basic genesis state validation returning an error upon any
 // failure. The escrow balance is checked against bank state in InitGenesis.
 func (gs GenesisState) Validate() error {
-	if gs.TotalBurned.IsNil() || gs.TotalBurned.IsNegative() {
-		return fmt.Errorf("total_burned must be non-negative: %s", gs.TotalBurned)
-	}
-
 	if gs.BurnConfig == nil {
-		if gs.NextBurnSeq != 0 || !gs.TotalBurned.IsZero() || len(gs.BurnRecords) != 0 {
+		// A genesis exported before v9 is "supply": {}, which leaves total_burned nil.
+		burned := !gs.TotalBurned.IsNil() && !gs.TotalBurned.IsZero()
+		if gs.NextBurnSeq != 0 || burned || len(gs.BurnRecords) != 0 {
 			return fmt.Errorf("burn progress is set without a burn_config")
 		}
 		return nil
+	}
+
+	if gs.TotalBurned.IsNil() || gs.TotalBurned.IsNegative() {
+		return fmt.Errorf("total_burned must be non-negative: %s", gs.TotalBurned)
 	}
 
 	cfg := *gs.BurnConfig
