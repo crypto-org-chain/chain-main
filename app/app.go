@@ -22,6 +22,7 @@ import (
 	inflation "github.com/crypto-org-chain/chain-main/v8/x/inflation"
 	inflationkeeper "github.com/crypto-org-chain/chain-main/v8/x/inflation/keeper"
 	inflationtypes "github.com/crypto-org-chain/chain-main/v8/x/inflation/types"
+	"github.com/crypto-org-chain/chain-main/v8/x/legacy/paramsproposal"
 	"github.com/crypto-org-chain/chain-main/v8/x/nft"
 	nftkeeper "github.com/crypto-org-chain/chain-main/v8/x/nft/keeper"
 	nfttypes "github.com/crypto-org-chain/chain-main/v8/x/nft/types"
@@ -567,6 +568,9 @@ func New(
 		})
 	app.BasicModuleManager.RegisterLegacyAminoCodec(encodingConfig.Amino)
 	app.BasicModuleManager.RegisterInterfaces(interfaceRegistry)
+	// x/params is gone, but historical gov proposals still carry its ParameterChangeProposal content.
+	paramsproposal.RegisterLegacyAminoCodec(encodingConfig.Amino)
+	paramsproposal.RegisterInterfaces(interfaceRegistry)
 
 	app.ModuleManager.SetOrderPreBlockers(
 		upgradetypes.ModuleName,
