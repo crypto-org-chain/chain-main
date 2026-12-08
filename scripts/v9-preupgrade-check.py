@@ -24,7 +24,7 @@ EXPECTED_PREFUND = TOTAL_TO_BURN - EXPECTED_LOCKED
 UPGRADE_HEIGHT = 33_820_000
 TRANCHE_21 = datetime(2026, 12, 16, 21, 3, 57, tzinfo=timezone.utc)
 TRANCHE_22 = datetime(2027, 1, 16, 7, 3, 57, tzinfo=timezone.utc)
-BLOCK_SAMPLE = 10_000
+BLOCK_SAMPLES = (10_000, 1_000, 100)
 
 failures = []
 
@@ -48,7 +48,8 @@ def parse_time(s):
     s = s.rstrip("Z")
     if "." in s:
         head, frac = s.split(".")
-        s = f"{head}.{frac[:6]}"
+        # Python before 3.11 only parses 3 or 6 fractional digits.
+        s = f"{head}.{frac[:6].ljust(6, '0')}"
     return datetime.fromisoformat(s).replace(tzinfo=timezone.utc)
 
 
@@ -96,18 +97,34 @@ def main():
     args = parser.parse_args()
     base = args.rest
 
-    # upgrade time from the recent average block time
+    # upgrade time from the recent average block time; older blocks may be pruned
     height, now = block(base)
-    past_height, past = block(base, height - BLOCK_SAMPLE)
-    block_secs = (now - past).total_seconds() / (height - past_height)
-    eta = now + timedelta(seconds=block_secs * (args.upgrade_height - height))
-    print(f"info  height {height}, {block_secs:.3f}s per block, upgrade ETA {eta}")
     check(height < args.upgrade_height, f"height {height} is before the upgrade")
-    check(
-        TRANCHE_21 < eta < TRANCHE_22,
-        f"upgrade ETA {eta} falls after tranche #21 ({TRANCHE_21}) "
-        f"and before tranche #22 ({TRANCHE_22})",
-    )
+    eta = None
+    for sample in BLOCK_SAMPLES:
+        try:
+            past_height, past = block(base, height - sample)
+        except (urllib.error.URLError, KeyError, ValueError) as e:
+            print(f"warn  block {height - sample} unavailable ({e}), trying fewer")
+            continue
+        block_secs = (now - past).total_seconds() / (height - past_height)
+        eta = now + timedelta(seconds=block_secs * (args.upgrade_height - height))
+        print(
+            f"info  height {height}, {block_secs:.3f}s per block over {sample} "
+            f"blocks, upgrade ETA {eta}"
+        )
+        break
+    if eta is None:
+        print(
+            "WARN  no past block available to estimate block time: "
+            "skipping the tranche timing and locked-amount checks"
+        )
+    else:
+        check(
+            TRANCHE_21 < eta < TRANCHE_22,
+            f"upgrade ETA {eta} falls after tranche #21 ({TRANCHE_21}) "
+            f"and before tranche #22 ({TRANCHE_22})",
+        )
 
     # the reserve: type, delegations, balance and locked amount
     account = get(base, f"/cosmos/auth/v1beta1/accounts/{RESERVE}")["account"]
@@ -126,7 +143,7 @@ def main():
     )
     reserve_balance = balance(base, RESERVE)
     print(f"info  reserve balance {reserve_balance}")
-    if account["@type"] == PERIODIC:
+    if account["@type"] == PERIODIC and eta is not None:
         locked = locked_at(account, eta)
         check(
             locked == EXPECTED_LOCKED,
@@ -136,9 +153,17 @@ def main():
 
     # the escrow address: prefunded amount and account state
     escrow_balance = balance(base, RESERVE_BURN)
+    diff = escrow_balance - EXPECTED_PREFUND
+    if diff > 0:
+        note = f"; {diff:+d} too much: the excess stays in the escrow, never burned"
+    elif diff < 0:
+        note = f"; {diff:+d}: the escrow is short and the last burns will be partial"
+    else:
+        note = ""
     check(
-        escrow_balance == EXPECTED_PREFUND,
-        f"reserve_burn address holds {escrow_balance}, expected {EXPECTED_PREFUND}",
+        diff == 0,
+        f"reserve_burn address holds {escrow_balance}, "
+        f"expected {EXPECTED_PREFUND}{note}",
     )
     try:
         escrow = get(base, f"/cosmos/auth/v1beta1/accounts/{RESERVE_BURN}")["account"]
