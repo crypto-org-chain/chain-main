@@ -7,7 +7,7 @@
 - [#1329](https://github.com/crypto-org-chain/chain-main/pull/1329) feat!: Cosmos-sdk v0.55 integration, see `doc/release-notes/v9.md`.
 - [#1328](https://github.com/crypto-org-chain/chain-main/pull/1328) feat!: v9 upgrade with cometbft v0.38.26 to verify ML-DSA-65 IBC headers.
 - [#1304](https://github.com/crypto-org-chain/chain-main/pull/1304) feat(upgrade): add module account converter for upgrade.
-- [#XXXX](https://github.com/crypto-org-chain/chain-main/pull/XXXX) feat(x/tieredrewards)!: add `blocks_per_year` param, cap `target_base_rewards_rate` and tier `bonus_apy` at 10%, emit `EventBaseRewardsShortfall` and add the `RewardsPoolRunway` query.
+- [#XXXX](https://github.com/crypto-org-chain/chain-main/pull/XXXX) feat!: zero new minting and 50B Strategic Reserve burn (ADR 008), see doc/release-notes/v9.md.
 
 ### Bugfixes
 
@@ -20,7 +20,6 @@
 - [#1312](https://github.com/crypto-org-chain/chain-main/pull/1312) fix(x/nft): validate denom `Id` (IBC-aware) instead of `Name` in genesis, so denoms with free-form names round-trip through export/import.
 - [#1331](https://github.com/crypto-org-chain/chain-main/pull/1331) fix(x/tieredrewards)!: use bond denom balance for rewards pool check and position withdrawals.
 - [#1332](https://github.com/crypto-org-chain/chain-main/pull/1332) fix(app)!: reject transaction fees in denoms other than the bond denom, disable `MsgDepositValidatorRewardsPool` and `MsgFundCommunityPool` and remove non-bond denoms from distribution state in the v9 upgrade.
-- [#XXXX](https://github.com/crypto-org-chain/chain-main/pull/XXXX) fix(app): decode legacy `ParameterChangeProposal` content so the gov proposals query works again.
 
 ### Chores
 
