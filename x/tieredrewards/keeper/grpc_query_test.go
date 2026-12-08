@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 	"google.golang.org/grpc/codes"
@@ -13,7 +14,6 @@ import (
 	"github.com/cosmos/cosmos-sdk/baseapp"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/query"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) resetQueryClient() {
@@ -234,7 +234,7 @@ func (s *KeeperSuite) TestGRPCQueryRewardsPoolBalances_WithFunds() {
 	s.Require().NoError(err)
 
 	fundAmount := sdk.NewCoins(sdk.NewCoin(bondDenom, sdkmath.NewInt(50000)))
-	err = banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, fundAmount)
+	err = testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, fundAmount)
 	s.Require().NoError(err)
 
 	resp, err := s.queryClient.RewardsPoolBalances(s.ctx.Context(), &types.QueryRewardsPoolBalancesRequest{})

@@ -36,7 +36,6 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
@@ -229,10 +228,7 @@ func (suite *AppTestSuite) TestV9UpgradeHandler() {
 	}
 	burnFromFeePool := func(ctx sdk.Context) error {
 		fee := sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, math.NewInt(1)))
-		if err := suite.app.BankKeeper.MintCoins(ctx, minttypes.ModuleName, fee); err != nil {
-			return err
-		}
-		if err := suite.app.BankKeeper.SendCoinsFromModuleToModule(ctx, minttypes.ModuleName, feePool, fee); err != nil {
+		if err := testutil.FundModuleAccount(ctx, suite.app.BankKeeper, feePool, fee); err != nil {
 			return err
 		}
 		return suite.app.BankKeeper.BurnCoins(ctx, feePool, fee)
@@ -596,7 +592,7 @@ func (suite *AppTestSuite) TestV9UpgradeRemovesNonBondDenomsFromDistribution() {
 	delAddr := sdk.MustAccAddressFromBech32(delegations[0].DelegatorAddress)
 
 	allocate := func(coins sdk.Coins) {
-		suite.Require().NoError(banktestutil.FundModuleAccount(ctx, bk, distrtypes.ModuleName, coins))
+		suite.Require().NoError(testutil.FundModuleAccount(ctx, bk, distrtypes.ModuleName, coins))
 		suite.Require().NoError(suite.app.DistrKeeper.AllocateTokensToValidator(ctx, val, sdk.NewDecCoinsFromCoins(coins...)))
 	}
 	allocate(sdk.NewCoins(sdk.NewInt64Coin(bondDenom, 1_000_000), sdk.NewInt64Coin("ibc/junk1", 1_000_000)))
@@ -606,9 +602,9 @@ func (suite *AppTestSuite) TestV9UpgradeRemovesNonBondDenomsFromDistribution() {
 
 	funder := sdk.AccAddress("community_pool_funder")
 	communityJunk := sdk.NewCoins(sdk.NewInt64Coin("ibc/junk3", 1_000_000))
-	suite.Require().NoError(banktestutil.FundAccount(ctx, bk, funder, communityJunk))
+	suite.Require().NoError(testutil.FundAccount(ctx, bk, funder, communityJunk))
 	suite.Require().NoError(dk.FundCommunityPool(ctx, communityJunk, funder))
-	suite.Require().NoError(banktestutil.FundModuleAccount(ctx, bk, authtypes.FeeCollectorName, sdk.NewCoins(sdk.NewInt64Coin("ibc/junk4", 1_000_000))))
+	suite.Require().NoError(testutil.FundModuleAccount(ctx, bk, authtypes.FeeCollectorName, sdk.NewCoins(sdk.NewInt64Coin("ibc/junk4", 1_000_000))))
 
 	cacheCtx, _ := ctx.CacheContext()
 	before, err := dk.WithdrawDelegationRewards(cacheCtx, delAddr, valAddr)

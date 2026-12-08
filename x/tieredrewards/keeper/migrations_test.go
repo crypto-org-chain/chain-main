@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	apptestutil "github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	migration "github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/migrations/v2"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/testutil"
@@ -10,7 +11,6 @@ import (
 
 	secp256k1 "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMigrate1to2_BackfillsPositionsWithDelegatorAddress() {
@@ -51,7 +51,7 @@ func (s *KeeperSuite) TestMigrate1to2_ExitsVestedOwnerPositions() {
 	regularOwner := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
 	regularAcc := s.app.AccountKeeper.NewAccountWithAddress(s.ctx, regularOwner)
 	s.app.AccountKeeper.SetAccount(s.ctx, regularAcc)
-	s.Require().NoError(banktestutil.FundAccount(
+	s.Require().NoError(apptestutil.FundAccount(
 		s.ctx, s.app.BankKeeper, regularOwner, sdk.NewCoins(sdk.NewCoin(bondDenom, amount)),
 	))
 	regularPos := s.createLockTierPositionV1(regularOwner, valAddr, amount)

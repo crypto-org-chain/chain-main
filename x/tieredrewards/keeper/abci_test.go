@@ -2,13 +2,13 @@ package keeper_test
 
 import (
 	abci "github.com/cometbft/cometbft/abci/types"
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 )
 
@@ -132,7 +132,7 @@ func (s *KeeperSuite) TestBeginBlocker_InsufficientPool() {
 
 	// Fund pool with a small amount that is less than the shortfall
 	smallAmount := sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdkmath.NewInt(1)))
-	err := banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, smallAmount)
+	err := testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, smallAmount)
 	s.Require().NoError(err)
 
 	poolAddr := s.app.AccountKeeper.GetModuleAddress(types.RewardsPoolName)
@@ -157,7 +157,7 @@ func (s *KeeperSuite) TestBeginBlocker_FeeCollectorSufficient() {
 
 	// Fund the pool so we can verify it stays untouched
 	poolFund := sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdkmath.NewInt(1_000_000_000)))
-	err := banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, poolFund)
+	err := testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, poolFund)
 	s.Require().NoError(err)
 
 	poolAddr := s.app.AccountKeeper.GetModuleAddress(types.RewardsPoolName)
@@ -216,7 +216,7 @@ func (s *KeeperSuite) TestBeginBlocker_DustGoesToLastValidator() {
 	s.drainFeeCollector()
 
 	poolFund := sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdkmath.NewInt(1_000_000_000)))
-	err = banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, poolFund)
+	err = testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, poolFund)
 	s.Require().NoError(err)
 
 	// Compute the shortfall (= topUp amount) and verify it's not divisible by total power, so dust will exist

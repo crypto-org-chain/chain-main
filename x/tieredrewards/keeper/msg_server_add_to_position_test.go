@@ -3,13 +3,13 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
@@ -23,7 +23,7 @@ func (s *KeeperSuite) TestMsgAddToTierPosition_Undelegated_Rejected() {
 
 	_, bondDenom := s.getStakingData()
 	addPosAmt := sdkmath.NewInt(500)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addPosAmt)))
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addPosAmt)))
 	s.Require().NoError(err)
 
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
@@ -46,7 +46,7 @@ func (s *KeeperSuite) TestMsgAddToTierPosition_Basic_Delegated() {
 
 	addPosAmt := sdkmath.NewInt(500)
 	_, bondDenom := s.getStakingData()
-	err = banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addPosAmt)))
+	err = testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addPosAmt)))
 	s.Require().NoError(err)
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 	_, err = msgServer.AddToTierPosition(s.ctx, &types.MsgAddToTierPosition{
@@ -132,7 +132,7 @@ func (s *KeeperSuite) TestMsgAddToTierPosition_NeverDoubleClaimsRewards() {
 	s.fundRewardsPool(sdkmath.NewInt(10000), bondDenom)
 
 	addPosAmt := sdkmath.NewInt(500)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addPosAmt)))
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addPosAmt)))
 	s.Require().NoError(err)
 
 	// AddToTierPosition internally claims rewards before delegating new tokens.
@@ -180,7 +180,7 @@ func (s *KeeperSuite) TestMsgAddToTierPosition_EmitsRewardsClaimedEvents() {
 
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 	addToPosAmt := sdkmath.NewInt(1000)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addToPosAmt)))
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addToPosAmt)))
 	s.Require().NoError(err)
 	freshCtx := s.ctx.WithEventManager(sdk.NewEventManager())
 	_, err = msgServer.AddToTierPosition(freshCtx, &types.MsgAddToTierPosition{
@@ -235,7 +235,7 @@ func (s *KeeperSuite) TestMsgAddToTierPosition_DelegatedToSlashedValidator() {
 
 	// Fund owner and attempt AddToTier.
 	addAmount := sdkmath.NewInt(500)
-	err = banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addAmount)))
+	err = testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addAmount)))
 	s.Require().NoError(err)
 
 	// AddToTierPosition internally claims rewards (which should succeed even
@@ -264,7 +264,7 @@ func (s *KeeperSuite) TestMsgAddToTierPosition_DelegatedToJailedValidator() {
 
 	// Fund owner for add.
 	addAmount := sdkmath.NewInt(500)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addAmount)))
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, addAmount)))
 	s.Require().NoError(err)
 
 	msgServer := keeper.NewMsgServerImpl(s.keeper)

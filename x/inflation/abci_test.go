@@ -12,7 +12,6 @@ import (
 	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 // TestBeginBlocker_UnlimitedSupply verifies that BeginBlocker does NOT panic
@@ -109,21 +108,18 @@ func TestBeginBlocker_BurnedAddressReducesEffectiveSupply(t *testing.T) {
 	totalSupply, denom, err := app.InflationKeeper.GetSupplyAndDenom(ctx)
 	require.NoError(t, err)
 
-	// Fund a "burned" account — this increases the raw total supply
 	burnedAddr := sdk.AccAddress([]byte("burned_addr_12345678"))
 	burnedAmount := math.NewInt(1_000_000)
-	err = banktestutil.FundAccount(ctx, app.BankKeeper, burnedAddr, sdk.NewCoins(sdk.NewCoin(denom, burnedAmount)))
+	err = testutil.FundAccount(ctx, app.BankKeeper, burnedAddr, sdk.NewCoins(sdk.NewCoin(denom, burnedAmount)))
 	require.NoError(t, err)
 
 	params := types.DefaultParams()
-	params.MaxSupply = totalSupply
+	params.MaxSupply = totalSupply.Sub(burnedAmount)
 	params.BurnedAddresses = []string{burnedAddr.String()}
 	err = app.InflationKeeper.SetParams(ctx, params)
 	require.NoError(t, err)
 
-	// current total supply is now totalSupply + burnedAmount
-	// circulating supply is now totalSupply - burnedAmount which is equals to the total supply set in params
-	// not GT so should not panic
+	// effective supply is totalSupply - burnedAmount, equal to max: not GT so should not panic
 	require.NotPanics(t, func() {
 		err := inflation.BeginBlocker(ctx, app.InflationKeeper)
 		require.NoError(t, err)
@@ -144,14 +140,13 @@ func TestBeginBlocker_MultipleBurnedAddresses(t *testing.T) {
 	burnedAmount1 := math.NewInt(500_000)
 	burnedAmount2 := math.NewInt(300_000)
 
-	err = banktestutil.FundAccount(ctx, app.BankKeeper, burnedAddr1, sdk.NewCoins(sdk.NewCoin(denom, burnedAmount1)))
+	err = testutil.FundAccount(ctx, app.BankKeeper, burnedAddr1, sdk.NewCoins(sdk.NewCoin(denom, burnedAmount1)))
 	require.NoError(t, err)
-	err = banktestutil.FundAccount(ctx, app.BankKeeper, burnedAddr2, sdk.NewCoins(sdk.NewCoin(denom, burnedAmount2)))
+	err = testutil.FundAccount(ctx, app.BankKeeper, burnedAddr2, sdk.NewCoins(sdk.NewCoin(denom, burnedAmount2)))
 	require.NoError(t, err)
 
-	// Raw total = totalSupply + 800_000
 	params := types.DefaultParams()
-	params.MaxSupply = totalSupply
+	params.MaxSupply = totalSupply.Sub(burnedAmount1).Sub(burnedAmount2)
 	params.BurnedAddresses = []string{burnedAddr1.String(), burnedAddr2.String()}
 	err = app.InflationKeeper.SetParams(ctx, params)
 	require.NoError(t, err)
@@ -174,13 +169,12 @@ func TestBeginBlocker_BurnedAddressNotEnough(t *testing.T) {
 	// Fund a burned account with a small amount
 	burnedAddr := sdk.AccAddress([]byte("burned_addr_12345678"))
 	burnedAmount := math.NewInt(100)
-	err = banktestutil.FundAccount(ctx, app.BankKeeper, burnedAddr, sdk.NewCoins(sdk.NewCoin(denom, burnedAmount)))
+	err = testutil.FundAccount(ctx, app.BankKeeper, burnedAddr, sdk.NewCoins(sdk.NewCoin(denom, burnedAmount)))
 	require.NoError(t, err)
 
-	// Raw total = totalSupply + 100
-	// Set max = totalSupply − 1 → effective = totalSupply + 100 − 100 = totalSupply > max → panic
+	// effective = totalSupply − 100 > max = totalSupply − 101 → panic
 	params := types.DefaultParams()
-	params.MaxSupply = totalSupply.Sub(math.NewInt(1))
+	params.MaxSupply = totalSupply.Sub(burnedAmount).Sub(math.NewInt(1))
 	params.BurnedAddresses = []string{burnedAddr.String()}
 	err = app.InflationKeeper.SetParams(ctx, params)
 	require.NoError(t, err)

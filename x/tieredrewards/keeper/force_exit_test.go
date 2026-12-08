@@ -4,6 +4,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	migration "github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/migrations/v2"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
@@ -14,7 +15,6 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
@@ -124,7 +124,7 @@ func (s *KeeperSuite) newVestingOwnerWithBalance(bondDenom string, originalVesti
 	)
 	s.Require().NoError(err)
 	s.app.AccountKeeper.SetAccount(s.ctx, vestingAcc)
-	s.Require().NoError(banktestutil.FundAccount(
+	s.Require().NoError(testutil.FundAccount(
 		s.ctx, s.app.BankKeeper, owner, sdk.NewCoins(sdk.NewCoin(bondDenom, balance)),
 	))
 	return owner

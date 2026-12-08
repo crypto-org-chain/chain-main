@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -10,7 +11,6 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgWithdrawFromTier_Basic_Undelegated() {
@@ -249,7 +249,7 @@ func (s *KeeperSuite) TestMsgWithdrawFromTier_MultiplePositions_WithdrawOne() {
 
 	// Create two positions with immediate exit
 	lockAmt2 := sdkmath.NewInt(2000)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2)))
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2)))
 	s.Require().NoError(err)
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 	_, err = msgServer.LockTier(s.ctx, &types.MsgLockTier{
@@ -616,7 +616,7 @@ func (s *KeeperSuite) TestMsgWithdrawFromTier_LeavesNonBondDenomDust() {
 	// account, simulating stray coins that ended up there.
 	dustDenom := "dust"
 	dustAmount := sdkmath.NewInt(777)
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
 		sdk.NewCoins(sdk.NewCoin(dustDenom, dustAmount))))
 
 	resp, err := msgServer.WithdrawFromTier(s.ctx, &types.MsgWithdrawFromTier{
