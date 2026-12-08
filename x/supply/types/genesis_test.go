@@ -72,10 +72,18 @@ func TestBurnConfigValidate(t *testing.T) {
 		{name: "period at ten years", modify: func(c *types.BurnConfig) { c.PeriodSeconds = types.MaxPeriodSeconds }},
 		{name: "negative schedule start", modify: func(c *types.BurnConfig) { c.ScheduleStart = -1 }, wantErr: "schedule_start"},
 		{name: "schedule start past 2100", modify: func(c *types.BurnConfig) { c.ScheduleStart = types.MaxScheduleStart + 1 }, wantErr: "schedule_start"},
-		{name: "widest schedule cannot overflow", modify: func(c *types.BurnConfig) {
-			c.ScheduleStart, c.PeriodSeconds, c.FirstSeq, c.LastSeq = types.MaxScheduleStart, types.MaxPeriodSeconds, 0, ^uint32(0)-1
-			c.TotalToBurn = c.AmountPerBurn.MulRaw(int64(c.LastSeq) + 1)
+		{name: "widest and latest schedule is accepted", modify: func(c *types.BurnConfig) {
+			c.ScheduleStart, c.PeriodSeconds = types.MaxScheduleStart, types.MaxPeriodSeconds
+			c.LastSeq = ^uint32(0) - 1
+			c.FirstSeq = c.LastSeq - uint32(types.MaxBurnSlots) + 1
+			c.TotalToBurn = c.AmountPerBurn.MulRaw(int64(types.MaxBurnSlots))
 		}},
+		{name: "one slot above the cap", modify: func(c *types.BurnConfig) {
+			c.FirstSeq, c.LastSeq = 0, uint32(types.MaxBurnSlots)
+		}, wantErr: "burn schedule has 10001 slots"},
+		{name: "first to last uint32", modify: func(c *types.BurnConfig) {
+			c.FirstSeq, c.LastSeq = 0, ^uint32(0)-1
+		}, wantErr: "burn schedule has"},
 		{name: "bad reserve address", modify: func(c *types.BurnConfig) { c.ReserveAddress = "nope" }, wantErr: "reserve_address"},
 	}
 	for _, tc := range testCases {

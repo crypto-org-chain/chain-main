@@ -491,7 +491,10 @@ func (s *KeeperSuite) TestGenesisRoundTrip() {
 	for name, mutate := range map[string]func(*types.GenesisState){
 		"first seq after last seq": func(g *types.GenesisState) { g.BurnConfig.FirstSeq = g.BurnConfig.LastSeq + 1 },
 		"last seq at uint32 max":   func(g *types.GenesisState) { g.BurnConfig.LastSeq = ^uint32(0) },
-		"period above ten years":   func(g *types.GenesisState) { g.BurnConfig.PeriodSeconds = types.MaxPeriodSeconds + 1 },
+		"slots above the cap": func(g *types.GenesisState) {
+			g.BurnConfig.LastSeq = g.BurnConfig.FirstSeq + uint32(types.MaxBurnSlots)
+		},
+		"period above ten years": func(g *types.GenesisState) { g.BurnConfig.PeriodSeconds = types.MaxPeriodSeconds + 1 },
 	} {
 		s.SetupTest()
 		bad := *exported

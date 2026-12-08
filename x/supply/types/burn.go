@@ -14,6 +14,8 @@ const (
 	MaxPeriodSeconds int64 = 10 * 365 * 24 * 3600
 	// MaxScheduleStart is 2100-01-01 00:00:00 UTC.
 	MaxScheduleStart int64 = 4102444800
+	// MaxBurnSlots bounds the schedule the ReserveBurnStatus query builds; mainnet has 40.
+	MaxBurnSlots uint64 = 10_000
 )
 
 // DueTime returns the unix time schedule slot seq is due.
@@ -62,6 +64,9 @@ func (c BurnConfig) Validate() error {
 	}
 	if c.LastSeq == ^uint32(0) {
 		return errors.New("last_seq must be below the uint32 maximum")
+	}
+	if slots := uint64(c.LastSeq) - uint64(c.FirstSeq) + 1; slots > MaxBurnSlots {
+		return fmt.Errorf("burn schedule has %d slots, more than %d", slots, MaxBurnSlots)
 	}
 	// Bounds keep schedule_start + seq × period_seconds far from int64 overflow.
 	if c.PeriodSeconds <= 0 || c.PeriodSeconds > MaxPeriodSeconds {
