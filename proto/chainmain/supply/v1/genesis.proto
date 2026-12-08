@@ -1,10 +1,26 @@
 syntax = "proto3";
 package chainmain.supply.v1;
 
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+import "chainmain/supply/v1/burn.proto";
+
 option go_package = "github.com/crypto-org-chain/chain-main/x/supply/types";
 
-// GenesisState defines the capability module's genesis state.
-// TODO: currently left empty (for versioning),
-// later, it may include fields needed for custom capabilities
-// (subscriptions, vaultable accounts, ...)
-message GenesisState {}
+// GenesisState defines the supply module's genesis state.
+message GenesisState {
+  // burn_config is the reserve burn configuration; absent on chains without one.
+  BurnConfig burn_config = 1;
+  // next_burn_seq is the next schedule slot to burn.
+  uint32 next_burn_seq = 2;
+  // total_burned is the cumulative amount burned by the schedule.
+  string total_burned = 3 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // burn_records are the executed schedule slots.
+  repeated BurnRecord burn_records = 4 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}

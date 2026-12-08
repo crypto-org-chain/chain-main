@@ -158,6 +158,7 @@ var (
 		ibctransfertypes.ModuleName:         {authtypes.Minter, authtypes.Burner},
 		icatypes.ModuleName:                 nil,
 		tieredrewardstypes.RewardsPoolName:  nil,
+		supplytypes.ReserveBurnAccount:      {authtypes.Burner},
 		// Legacy, not used anymore. Created by the previous implementation which uses this module to staking on behalf of users.
 		tieredrewardstypes.ModuleName: {authtypes.Staking},
 	}
@@ -407,8 +408,13 @@ func New(
 	app.chainmainKeeper = *chainmainkeeper.NewKeeper(
 		appCodec, keys[chainmaintypes.StoreKey], keys[chainmaintypes.MemStoreKey],
 	)
-	k := keys[supplytypes.StoreKey]
-	app.SupplyKeeper = supplykeeper.NewKeeper(appCodec, k, app.BankKeeper, app.AccountKeeper)
+	app.SupplyKeeper = supplykeeper.NewKeeper(
+		appCodec,
+		runtime.NewKVStoreService(keys[supplytypes.StoreKey]),
+		app.BankKeeper,
+		app.AccountKeeper,
+		app.StakingKeeper,
+	)
 
 	app.NFTKeeper = nftkeeper.NewKeeper(appCodec, keys[nfttypes.StoreKey])
 

@@ -1,35 +1,204 @@
 syntax = "proto3";
 package chainmain.supply.v1;
 
+import "amino/amino.proto";
+import "chainmain/supply/v1/burn.proto";
+import "cosmos/base/query/v1beta1/pagination.proto";
 import "cosmos/base/v1beta1/coin.proto";
+import "cosmos_proto/cosmos.proto";
 import "gogoproto/gogo.proto";
 import "google/api/annotations.proto";
 
 option go_package = "github.com/crypto-org-chain/chain-main/x/supply/types";
 
-// Query defines the gRPC querier service.
+// Query defines the supply module's gRPC query service.
 service Query {
-  option deprecated = true;
-
-  // TotalSupply queries the total supply of all coins.
+  // TotalSupply returns the bank total supply of every denom.
   rpc TotalSupply(SupplyRequest) returns (SupplyResponse) {
     option (google.api.http).get = "/chainmain/supply/v1/total";
   }
 
-  // LiquidSupply queries the liquid supply of all coins.
-  rpc LiquidSupply(SupplyRequest) returns (SupplyResponse) {
-    option (google.api.http).get = "/chainmain/supply/v1/liquid";
+  // ReserveBurnStatus returns the reserve burn configuration, progress and schedule.
+  rpc ReserveBurnStatus(QueryReserveBurnStatusRequest) returns (QueryReserveBurnStatusResponse) {
+    option (google.api.http).get = "/chainmain/supply/v1/reserve_burn";
+  }
+
+  // ReserveBurnRecords returns the executed reserve burns by schedule slot.
+  rpc ReserveBurnRecords(QueryReserveBurnRecordsRequest) returns (QueryReserveBurnRecordsResponse) {
+    option (google.api.http).get = "/chainmain/supply/v1/reserve_burn/records";
+  }
+
+  // SupplySummary returns bank supply, effective supply and the maximum supply.
+  rpc SupplySummary(QuerySupplySummaryRequest) returns (QuerySupplySummaryResponse) {
+    option (google.api.http).get = "/chainmain/supply/v1/summary";
   }
 }
 
-// SupplyRequest is the request type for the Query/TotalSupply RPC
-// method.
+// SupplyRequest is the request type for the Query/TotalSupply RPC method.
 message SupplyRequest {}
 
-// SupplyResponse is the response type for the Query/TotalSupply RPC
-// method
+// SupplyResponse is the response type for the Query/TotalSupply RPC method.
 message SupplyResponse {
-  // supply is the supply of the coins
+  // supply is the bank total supply.
   repeated cosmos.base.v1beta1.Coin supply = 1
       [(gogoproto.nullable) = false, (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins"];
+}
+
+// BurnSlotStatus is the state of one schedule slot.
+enum BurnSlotStatus {
+  // BURN_SLOT_STATUS_UNSPECIFIED is unused.
+  BURN_SLOT_STATUS_UNSPECIFIED = 0;
+  // BURN_SLOT_STATUS_DONE means the slot has been executed.
+  BURN_SLOT_STATUS_DONE = 1;
+  // BURN_SLOT_STATUS_DUE means the slot's due time has passed but it has not been executed yet.
+  BURN_SLOT_STATUS_DUE = 2;
+  // BURN_SLOT_STATUS_FUTURE means the slot's due time has not been reached.
+  BURN_SLOT_STATUS_FUTURE = 3;
+}
+
+// BurnSlot is one entry of the burn schedule.
+message BurnSlot {
+  // seq is the schedule slot.
+  uint32 seq = 1;
+  // due_time is the unix time the slot is due.
+  int64 due_time = 2;
+  // status is the slot's state at the queried height.
+  BurnSlotStatus status = 3;
+}
+
+// QueryReserveBurnStatusRequest is the request type for the Query/ReserveBurnStatus RPC method.
+message QueryReserveBurnStatusRequest {}
+
+// QueryReserveBurnStatusResponse is the response type for the Query/ReserveBurnStatus RPC method.
+// Every field is empty when the chain has no burn configuration.
+message QueryReserveBurnStatusResponse {
+  // config is the burn configuration, including prefunded and swept.
+  BurnConfig config = 1;
+  // total_escrowed is prefunded + swept.
+  string total_escrowed = 2 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // total_burned is the cumulative amount burned by the schedule.
+  string total_burned = 3 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // escrow is the current bond-denom balance of the reserve_burn account.
+  string escrow = 4 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // remaining is max(0, total_to_burn − total_burned).
+  string remaining = 5 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // funding_shortfall is max(0, total_to_burn − total_escrowed).
+  string funding_shortfall = 6 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // next_seq is the next slot to burn; last_seq + 1 once the schedule is complete.
+  uint32 next_seq = 7;
+  // next_due_time is the unix time next_seq is due; 0 once the schedule is complete.
+  int64 next_due_time = 8;
+  // next_due_amount is the amount due at next_seq; 0 once the schedule is complete.
+  string next_due_amount = 9 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // schedule lists every slot from first_seq to last_seq.
+  repeated BurnSlot schedule = 10 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+}
+
+// QueryReserveBurnRecordsRequest is the request type for the Query/ReserveBurnRecords RPC method.
+message QueryReserveBurnRecordsRequest {
+  // pagination defines an optional pagination for the request.
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// QueryReserveBurnRecordsResponse is the response type for the Query/ReserveBurnRecords RPC method.
+message QueryReserveBurnRecordsResponse {
+  // records are the executed burns, ordered by seq.
+  repeated BurnRecord records = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+  // pagination defines the pagination in the response.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// QuerySupplySummaryRequest is the request type for the Query/SupplySummary RPC method.
+message QuerySupplySummaryRequest {}
+
+// QuerySupplySummaryResponse is the response type for the Query/SupplySummary RPC method.
+// All amounts are in the bond denom.
+message QuerySupplySummaryResponse {
+  // denom is the bond denom.
+  string denom = 1;
+  // total_supply is the bank total supply.
+  string total_supply = 2 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // burn_address is the all-zero address whose balance is excluded from effective supply.
+  string burn_address = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // burn_address_balance is the balance of burn_address.
+  string burn_address_balance = 4 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // effective_supply is total_supply − burn_address_balance.
+  string effective_supply = 5 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // max_supply is max_supply_anchor − total_reserve_burned; empty without a burn configuration.
+  string max_supply = 6 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = true
+  ];
+  // max_supply_anchor is the effective supply at the upgrade block; empty without a burn configuration.
+  string max_supply_anchor = 7 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = true
+  ];
+  // headroom is max_supply − effective_supply; empty without a burn configuration.
+  string headroom = 8 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = true
+  ];
+  // reserve_escrow is the balance of the reserve_burn account.
+  string reserve_escrow = 9 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // total_reserve_burned is the cumulative amount burned by the schedule.
+  string total_reserve_burned = 10 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
 }

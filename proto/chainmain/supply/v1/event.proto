@@ -1,0 +1,159 @@
+syntax = "proto3";
+package chainmain.supply.v1;
+
+import "amino/amino.proto";
+import "cosmos_proto/cosmos.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/crypto-org-chain/chain-main/x/supply/types";
+
+// ReserveSchedule is the Strategic Reserve vesting schedule replaced by the burn schedule.
+message ReserveSchedule {
+  // start is the unix start time of the vesting schedule.
+  int64 start = 1;
+  // periods is the number of vesting periods.
+  uint32 periods = 2;
+  // period_seconds is the length of one vesting period.
+  int64 period_seconds = 3;
+  // tranche is the amount vesting per period.
+  string tranche = 4 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// EventReserveEscrowed is emitted once by the upgrade handler after the reserve sweep.
+message EventReserveEscrowed {
+  // reserve_address is the Strategic Reserve account.
+  string reserve_address = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // reserve_account_type is the reserve account's type before the sweep.
+  string reserve_account_type = 2;
+  // prefunded is the bond-denom balance found at the reserve_burn address.
+  string prefunded = 3 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // swept is the amount moved from the reserve account.
+  string swept = 4 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // locked_at_upgrade is the reserve account's locked amount at the upgrade block.
+  string locked_at_upgrade = 5 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // total_escrowed is prefunded + swept.
+  string total_escrowed = 6 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // funding_shortfall is max(0, total_to_burn − total_escrowed).
+  string funding_shortfall = 7 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // original_schedule is the reserve's vesting schedule; empty when the reserve was not a periodic vesting account.
+  ReserveSchedule original_schedule = 8;
+}
+
+// EventReserveBurn is emitted for every executed schedule slot, including partial and zero burns.
+message EventReserveBurn {
+  // seq is the schedule slot.
+  uint32 seq = 1;
+  // scheduled_time is the unix time the slot was due.
+  int64 scheduled_time = 2;
+  // due is the amount due for the slot.
+  string due = 3 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // burned is the amount burned.
+  string burned = 4 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // total_burned is the cumulative amount burned by the schedule.
+  string total_burned = 5 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // escrow_after is the escrow balance after the burn.
+  string escrow_after = 6 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // max_supply_after is the maximum supply after the burn.
+  string max_supply_after = 7 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // bank_supply_after is the bond-denom bank supply after the burn.
+  string bank_supply_after = 8 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// EventReserveBurnShortfall is emitted when the escrow could not cover a slot.
+message EventReserveBurnShortfall {
+  // seq is the schedule slot.
+  uint32 seq = 1;
+  // due is the amount due for the slot.
+  string due = 2 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+  // burned is the amount burned.
+  string burned = 3 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+}
+
+// EventReserveBurnFailed is emitted when a burn failed; it is retried in the next block.
+message EventReserveBurnFailed {
+  // seq is the schedule slot.
+  uint32 seq = 1;
+  // error is the failure reason.
+  string error = 2;
+}
+
+// EventMaxSupplySet is emitted once by the upgrade handler when the cap anchor is set.
+message EventMaxSupplySet {
+  // anchor is the effective supply at the upgrade block.
+  string anchor = 1 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+}

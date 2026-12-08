@@ -5,9 +5,13 @@ package types
 
 import (
 	context "context"
+	cosmossdk_io_math "cosmossdk.io/math"
 	fmt "fmt"
+	_ "github.com/cosmos/cosmos-proto"
 	github_com_cosmos_cosmos_sdk_types "github.com/cosmos/cosmos-sdk/types"
 	types "github.com/cosmos/cosmos-sdk/types"
+	query "github.com/cosmos/cosmos-sdk/types/query"
+	_ "github.com/cosmos/cosmos-sdk/types/tx/amino"
 	_ "github.com/cosmos/gogoproto/gogoproto"
 	grpc1 "github.com/cosmos/gogoproto/grpc"
 	proto "github.com/cosmos/gogoproto/proto"
@@ -31,8 +35,43 @@ var _ = math.Inf
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
-// SupplyRequest is the request type for the Query/TotalSupply RPC
-// method.
+// BurnSlotStatus is the state of one schedule slot.
+type BurnSlotStatus int32
+
+const (
+	// BURN_SLOT_STATUS_UNSPECIFIED is unused.
+	BurnSlotStatus_BURN_SLOT_STATUS_UNSPECIFIED BurnSlotStatus = 0
+	// BURN_SLOT_STATUS_DONE means the slot has been executed.
+	BurnSlotStatus_BURN_SLOT_STATUS_DONE BurnSlotStatus = 1
+	// BURN_SLOT_STATUS_DUE means the slot's due time has passed but it has not been executed yet.
+	BurnSlotStatus_BURN_SLOT_STATUS_DUE BurnSlotStatus = 2
+	// BURN_SLOT_STATUS_FUTURE means the slot's due time has not been reached.
+	BurnSlotStatus_BURN_SLOT_STATUS_FUTURE BurnSlotStatus = 3
+)
+
+var BurnSlotStatus_name = map[int32]string{
+	0: "BURN_SLOT_STATUS_UNSPECIFIED",
+	1: "BURN_SLOT_STATUS_DONE",
+	2: "BURN_SLOT_STATUS_DUE",
+	3: "BURN_SLOT_STATUS_FUTURE",
+}
+
+var BurnSlotStatus_value = map[string]int32{
+	"BURN_SLOT_STATUS_UNSPECIFIED": 0,
+	"BURN_SLOT_STATUS_DONE":        1,
+	"BURN_SLOT_STATUS_DUE":         2,
+	"BURN_SLOT_STATUS_FUTURE":      3,
+}
+
+func (x BurnSlotStatus) String() string {
+	return proto.EnumName(BurnSlotStatus_name, int32(x))
+}
+
+func (BurnSlotStatus) EnumDescriptor() ([]byte, []int) {
+	return fileDescriptor_f169a8ce271fb0e1, []int{0}
+}
+
+// SupplyRequest is the request type for the Query/TotalSupply RPC method.
 type SupplyRequest struct {
 }
 
@@ -69,10 +108,9 @@ func (m *SupplyRequest) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_SupplyRequest proto.InternalMessageInfo
 
-// SupplyResponse is the response type for the Query/TotalSupply RPC
-// method
+// SupplyResponse is the response type for the Query/TotalSupply RPC method.
 type SupplyResponse struct {
-	// supply is the supply of the coins
+	// supply is the bank total supply.
 	Supply github_com_cosmos_cosmos_sdk_types.Coins `protobuf:"bytes,1,rep,name=supply,proto3,castrepeated=github.com/cosmos/cosmos-sdk/types.Coins" json:"supply"`
 }
 
@@ -116,38 +154,493 @@ func (m *SupplyResponse) GetSupply() github_com_cosmos_cosmos_sdk_types.Coins {
 	return nil
 }
 
+// BurnSlot is one entry of the burn schedule.
+type BurnSlot struct {
+	// seq is the schedule slot.
+	Seq uint32 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
+	// due_time is the unix time the slot is due.
+	DueTime int64 `protobuf:"varint,2,opt,name=due_time,json=dueTime,proto3" json:"due_time,omitempty"`
+	// status is the slot's state at the queried height.
+	Status BurnSlotStatus `protobuf:"varint,3,opt,name=status,proto3,enum=chainmain.supply.v1.BurnSlotStatus" json:"status,omitempty"`
+}
+
+func (m *BurnSlot) Reset()         { *m = BurnSlot{} }
+func (m *BurnSlot) String() string { return proto.CompactTextString(m) }
+func (*BurnSlot) ProtoMessage()    {}
+func (*BurnSlot) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f169a8ce271fb0e1, []int{2}
+}
+func (m *BurnSlot) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *BurnSlot) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_BurnSlot.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *BurnSlot) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_BurnSlot.Merge(m, src)
+}
+func (m *BurnSlot) XXX_Size() int {
+	return m.Size()
+}
+func (m *BurnSlot) XXX_DiscardUnknown() {
+	xxx_messageInfo_BurnSlot.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_BurnSlot proto.InternalMessageInfo
+
+func (m *BurnSlot) GetSeq() uint32 {
+	if m != nil {
+		return m.Seq
+	}
+	return 0
+}
+
+func (m *BurnSlot) GetDueTime() int64 {
+	if m != nil {
+		return m.DueTime
+	}
+	return 0
+}
+
+func (m *BurnSlot) GetStatus() BurnSlotStatus {
+	if m != nil {
+		return m.Status
+	}
+	return BurnSlotStatus_BURN_SLOT_STATUS_UNSPECIFIED
+}
+
+// QueryReserveBurnStatusRequest is the request type for the Query/ReserveBurnStatus RPC method.
+type QueryReserveBurnStatusRequest struct {
+}
+
+func (m *QueryReserveBurnStatusRequest) Reset()         { *m = QueryReserveBurnStatusRequest{} }
+func (m *QueryReserveBurnStatusRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryReserveBurnStatusRequest) ProtoMessage()    {}
+func (*QueryReserveBurnStatusRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f169a8ce271fb0e1, []int{3}
+}
+func (m *QueryReserveBurnStatusRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryReserveBurnStatusRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryReserveBurnStatusRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryReserveBurnStatusRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryReserveBurnStatusRequest.Merge(m, src)
+}
+func (m *QueryReserveBurnStatusRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryReserveBurnStatusRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryReserveBurnStatusRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryReserveBurnStatusRequest proto.InternalMessageInfo
+
+// QueryReserveBurnStatusResponse is the response type for the Query/ReserveBurnStatus RPC method.
+// Every field is empty when the chain has no burn configuration.
+type QueryReserveBurnStatusResponse struct {
+	// config is the burn configuration, including prefunded and swept.
+	Config *BurnConfig `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
+	// total_escrowed is prefunded + swept.
+	TotalEscrowed cosmossdk_io_math.Int `protobuf:"bytes,2,opt,name=total_escrowed,json=totalEscrowed,proto3,customtype=cosmossdk.io/math.Int" json:"total_escrowed"`
+	// total_burned is the cumulative amount burned by the schedule.
+	TotalBurned cosmossdk_io_math.Int `protobuf:"bytes,3,opt,name=total_burned,json=totalBurned,proto3,customtype=cosmossdk.io/math.Int" json:"total_burned"`
+	// escrow is the current bond-denom balance of the reserve_burn account.
+	Escrow cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=escrow,proto3,customtype=cosmossdk.io/math.Int" json:"escrow"`
+	// remaining is max(0, total_to_burn − total_burned).
+	Remaining cosmossdk_io_math.Int `protobuf:"bytes,5,opt,name=remaining,proto3,customtype=cosmossdk.io/math.Int" json:"remaining"`
+	// funding_shortfall is max(0, total_to_burn − total_escrowed).
+	FundingShortfall cosmossdk_io_math.Int `protobuf:"bytes,6,opt,name=funding_shortfall,json=fundingShortfall,proto3,customtype=cosmossdk.io/math.Int" json:"funding_shortfall"`
+	// next_seq is the next slot to burn; last_seq + 1 once the schedule is complete.
+	NextSeq uint32 `protobuf:"varint,7,opt,name=next_seq,json=nextSeq,proto3" json:"next_seq,omitempty"`
+	// next_due_time is the unix time next_seq is due; 0 once the schedule is complete.
+	NextDueTime int64 `protobuf:"varint,8,opt,name=next_due_time,json=nextDueTime,proto3" json:"next_due_time,omitempty"`
+	// next_due_amount is the amount due at next_seq; 0 once the schedule is complete.
+	NextDueAmount cosmossdk_io_math.Int `protobuf:"bytes,9,opt,name=next_due_amount,json=nextDueAmount,proto3,customtype=cosmossdk.io/math.Int" json:"next_due_amount"`
+	// schedule lists every slot from first_seq to last_seq.
+	Schedule []BurnSlot `protobuf:"bytes,10,rep,name=schedule,proto3" json:"schedule"`
+}
+
+func (m *QueryReserveBurnStatusResponse) Reset()         { *m = QueryReserveBurnStatusResponse{} }
+func (m *QueryReserveBurnStatusResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryReserveBurnStatusResponse) ProtoMessage()    {}
+func (*QueryReserveBurnStatusResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f169a8ce271fb0e1, []int{4}
+}
+func (m *QueryReserveBurnStatusResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryReserveBurnStatusResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryReserveBurnStatusResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryReserveBurnStatusResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryReserveBurnStatusResponse.Merge(m, src)
+}
+func (m *QueryReserveBurnStatusResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryReserveBurnStatusResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryReserveBurnStatusResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryReserveBurnStatusResponse proto.InternalMessageInfo
+
+func (m *QueryReserveBurnStatusResponse) GetConfig() *BurnConfig {
+	if m != nil {
+		return m.Config
+	}
+	return nil
+}
+
+func (m *QueryReserveBurnStatusResponse) GetNextSeq() uint32 {
+	if m != nil {
+		return m.NextSeq
+	}
+	return 0
+}
+
+func (m *QueryReserveBurnStatusResponse) GetNextDueTime() int64 {
+	if m != nil {
+		return m.NextDueTime
+	}
+	return 0
+}
+
+func (m *QueryReserveBurnStatusResponse) GetSchedule() []BurnSlot {
+	if m != nil {
+		return m.Schedule
+	}
+	return nil
+}
+
+// QueryReserveBurnRecordsRequest is the request type for the Query/ReserveBurnRecords RPC method.
+type QueryReserveBurnRecordsRequest struct {
+	// pagination defines an optional pagination for the request.
+	Pagination *query.PageRequest `protobuf:"bytes,1,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryReserveBurnRecordsRequest) Reset()         { *m = QueryReserveBurnRecordsRequest{} }
+func (m *QueryReserveBurnRecordsRequest) String() string { return proto.CompactTextString(m) }
+func (*QueryReserveBurnRecordsRequest) ProtoMessage()    {}
+func (*QueryReserveBurnRecordsRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f169a8ce271fb0e1, []int{5}
+}
+func (m *QueryReserveBurnRecordsRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryReserveBurnRecordsRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryReserveBurnRecordsRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryReserveBurnRecordsRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryReserveBurnRecordsRequest.Merge(m, src)
+}
+func (m *QueryReserveBurnRecordsRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryReserveBurnRecordsRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryReserveBurnRecordsRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryReserveBurnRecordsRequest proto.InternalMessageInfo
+
+func (m *QueryReserveBurnRecordsRequest) GetPagination() *query.PageRequest {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QueryReserveBurnRecordsResponse is the response type for the Query/ReserveBurnRecords RPC method.
+type QueryReserveBurnRecordsResponse struct {
+	// records are the executed burns, ordered by seq.
+	Records []BurnRecord `protobuf:"bytes,1,rep,name=records,proto3" json:"records"`
+	// pagination defines the pagination in the response.
+	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
+}
+
+func (m *QueryReserveBurnRecordsResponse) Reset()         { *m = QueryReserveBurnRecordsResponse{} }
+func (m *QueryReserveBurnRecordsResponse) String() string { return proto.CompactTextString(m) }
+func (*QueryReserveBurnRecordsResponse) ProtoMessage()    {}
+func (*QueryReserveBurnRecordsResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f169a8ce271fb0e1, []int{6}
+}
+func (m *QueryReserveBurnRecordsResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QueryReserveBurnRecordsResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QueryReserveBurnRecordsResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QueryReserveBurnRecordsResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QueryReserveBurnRecordsResponse.Merge(m, src)
+}
+func (m *QueryReserveBurnRecordsResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QueryReserveBurnRecordsResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QueryReserveBurnRecordsResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QueryReserveBurnRecordsResponse proto.InternalMessageInfo
+
+func (m *QueryReserveBurnRecordsResponse) GetRecords() []BurnRecord {
+	if m != nil {
+		return m.Records
+	}
+	return nil
+}
+
+func (m *QueryReserveBurnRecordsResponse) GetPagination() *query.PageResponse {
+	if m != nil {
+		return m.Pagination
+	}
+	return nil
+}
+
+// QuerySupplySummaryRequest is the request type for the Query/SupplySummary RPC method.
+type QuerySupplySummaryRequest struct {
+}
+
+func (m *QuerySupplySummaryRequest) Reset()         { *m = QuerySupplySummaryRequest{} }
+func (m *QuerySupplySummaryRequest) String() string { return proto.CompactTextString(m) }
+func (*QuerySupplySummaryRequest) ProtoMessage()    {}
+func (*QuerySupplySummaryRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f169a8ce271fb0e1, []int{7}
+}
+func (m *QuerySupplySummaryRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QuerySupplySummaryRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QuerySupplySummaryRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QuerySupplySummaryRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QuerySupplySummaryRequest.Merge(m, src)
+}
+func (m *QuerySupplySummaryRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *QuerySupplySummaryRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_QuerySupplySummaryRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QuerySupplySummaryRequest proto.InternalMessageInfo
+
+// QuerySupplySummaryResponse is the response type for the Query/SupplySummary RPC method.
+// All amounts are in the bond denom.
+type QuerySupplySummaryResponse struct {
+	// denom is the bond denom.
+	Denom string `protobuf:"bytes,1,opt,name=denom,proto3" json:"denom,omitempty"`
+	// total_supply is the bank total supply.
+	TotalSupply cosmossdk_io_math.Int `protobuf:"bytes,2,opt,name=total_supply,json=totalSupply,proto3,customtype=cosmossdk.io/math.Int" json:"total_supply"`
+	// burn_address is the all-zero address whose balance is excluded from effective supply.
+	BurnAddress string `protobuf:"bytes,3,opt,name=burn_address,json=burnAddress,proto3" json:"burn_address,omitempty"`
+	// burn_address_balance is the balance of burn_address.
+	BurnAddressBalance cosmossdk_io_math.Int `protobuf:"bytes,4,opt,name=burn_address_balance,json=burnAddressBalance,proto3,customtype=cosmossdk.io/math.Int" json:"burn_address_balance"`
+	// effective_supply is total_supply − burn_address_balance.
+	EffectiveSupply cosmossdk_io_math.Int `protobuf:"bytes,5,opt,name=effective_supply,json=effectiveSupply,proto3,customtype=cosmossdk.io/math.Int" json:"effective_supply"`
+	// max_supply is max_supply_anchor − total_reserve_burned; empty without a burn configuration.
+	MaxSupply *cosmossdk_io_math.Int `protobuf:"bytes,6,opt,name=max_supply,json=maxSupply,proto3,customtype=cosmossdk.io/math.Int" json:"max_supply,omitempty"`
+	// max_supply_anchor is the effective supply at the upgrade block; empty without a burn configuration.
+	MaxSupplyAnchor *cosmossdk_io_math.Int `protobuf:"bytes,7,opt,name=max_supply_anchor,json=maxSupplyAnchor,proto3,customtype=cosmossdk.io/math.Int" json:"max_supply_anchor,omitempty"`
+	// headroom is max_supply − effective_supply; empty without a burn configuration.
+	Headroom *cosmossdk_io_math.Int `protobuf:"bytes,8,opt,name=headroom,proto3,customtype=cosmossdk.io/math.Int" json:"headroom,omitempty"`
+	// reserve_escrow is the balance of the reserve_burn account.
+	ReserveEscrow cosmossdk_io_math.Int `protobuf:"bytes,9,opt,name=reserve_escrow,json=reserveEscrow,proto3,customtype=cosmossdk.io/math.Int" json:"reserve_escrow"`
+	// total_reserve_burned is the cumulative amount burned by the schedule.
+	TotalReserveBurned cosmossdk_io_math.Int `protobuf:"bytes,10,opt,name=total_reserve_burned,json=totalReserveBurned,proto3,customtype=cosmossdk.io/math.Int" json:"total_reserve_burned"`
+}
+
+func (m *QuerySupplySummaryResponse) Reset()         { *m = QuerySupplySummaryResponse{} }
+func (m *QuerySupplySummaryResponse) String() string { return proto.CompactTextString(m) }
+func (*QuerySupplySummaryResponse) ProtoMessage()    {}
+func (*QuerySupplySummaryResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_f169a8ce271fb0e1, []int{8}
+}
+func (m *QuerySupplySummaryResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *QuerySupplySummaryResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_QuerySupplySummaryResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *QuerySupplySummaryResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_QuerySupplySummaryResponse.Merge(m, src)
+}
+func (m *QuerySupplySummaryResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *QuerySupplySummaryResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_QuerySupplySummaryResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_QuerySupplySummaryResponse proto.InternalMessageInfo
+
+func (m *QuerySupplySummaryResponse) GetDenom() string {
+	if m != nil {
+		return m.Denom
+	}
+	return ""
+}
+
+func (m *QuerySupplySummaryResponse) GetBurnAddress() string {
+	if m != nil {
+		return m.BurnAddress
+	}
+	return ""
+}
+
 func init() {
+	proto.RegisterEnum("chainmain.supply.v1.BurnSlotStatus", BurnSlotStatus_name, BurnSlotStatus_value)
 	proto.RegisterType((*SupplyRequest)(nil), "chainmain.supply.v1.SupplyRequest")
 	proto.RegisterType((*SupplyResponse)(nil), "chainmain.supply.v1.SupplyResponse")
+	proto.RegisterType((*BurnSlot)(nil), "chainmain.supply.v1.BurnSlot")
+	proto.RegisterType((*QueryReserveBurnStatusRequest)(nil), "chainmain.supply.v1.QueryReserveBurnStatusRequest")
+	proto.RegisterType((*QueryReserveBurnStatusResponse)(nil), "chainmain.supply.v1.QueryReserveBurnStatusResponse")
+	proto.RegisterType((*QueryReserveBurnRecordsRequest)(nil), "chainmain.supply.v1.QueryReserveBurnRecordsRequest")
+	proto.RegisterType((*QueryReserveBurnRecordsResponse)(nil), "chainmain.supply.v1.QueryReserveBurnRecordsResponse")
+	proto.RegisterType((*QuerySupplySummaryRequest)(nil), "chainmain.supply.v1.QuerySupplySummaryRequest")
+	proto.RegisterType((*QuerySupplySummaryResponse)(nil), "chainmain.supply.v1.QuerySupplySummaryResponse")
 }
 
 func init() { proto.RegisterFile("chainmain/supply/v1/query.proto", fileDescriptor_f169a8ce271fb0e1) }
 
 var fileDescriptor_f169a8ce271fb0e1 = []byte{
-	// 366 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xac, 0x91, 0xbf, 0x4e, 0xeb, 0x30,
-	0x14, 0xc6, 0x93, 0x56, 0xb7, 0x43, 0x7a, 0xff, 0x48, 0xb9, 0x77, 0xb8, 0x84, 0x92, 0xa2, 0x74,
-	0xe9, 0x12, 0x9b, 0x14, 0xf1, 0x02, 0x65, 0x45, 0x42, 0x14, 0x26, 0x36, 0x27, 0xb5, 0x52, 0x8b,
-	0xd4, 0x27, 0x8d, 0x9d, 0x8a, 0x20, 0x26, 0x06, 0xc4, 0x88, 0xc4, 0x5b, 0xf0, 0x24, 0x1d, 0x2b,
-	0xb1, 0x30, 0x01, 0x6a, 0x79, 0x10, 0x14, 0x3b, 0x45, 0x20, 0x55, 0x4c, 0x4c, 0x3e, 0x3a, 0x3e,
-	0xe7, 0xfb, 0x7e, 0xfe, 0x6c, 0xb5, 0xa3, 0x11, 0x61, 0x7c, 0x4c, 0x18, 0xc7, 0x22, 0x4f, 0xd3,
-	0xa4, 0xc0, 0xd3, 0x00, 0x4f, 0x72, 0x9a, 0x15, 0x28, 0xcd, 0x40, 0x82, 0xfd, 0xf7, 0x7d, 0x00,
-	0xe9, 0x01, 0x34, 0x0d, 0x1c, 0x37, 0x02, 0x31, 0x06, 0x81, 0x43, 0x22, 0x28, 0x9e, 0x06, 0x21,
-	0x95, 0x24, 0xc0, 0x11, 0x30, 0xae, 0x97, 0x9c, 0x7f, 0x31, 0xc4, 0xa0, 0x4a, 0x5c, 0x56, 0x55,
-	0xb7, 0x15, 0x03, 0xc4, 0x09, 0xc5, 0x24, 0x65, 0x98, 0x70, 0x0e, 0x92, 0x48, 0x06, 0x5c, 0xe8,
-	0x5b, 0xef, 0x8f, 0xf5, 0xeb, 0x58, 0x19, 0x0c, 0xe8, 0x24, 0xa7, 0x42, 0x7a, 0xb9, 0xf5, 0x7b,
-	0xd5, 0x10, 0x29, 0x70, 0x41, 0xed, 0xc8, 0x6a, 0x68, 0x86, 0xff, 0xe6, 0x76, 0xbd, 0xdb, 0xec,
-	0x6d, 0x20, 0xcd, 0x81, 0x4a, 0x0e, 0x54, 0x71, 0xa0, 0x7d, 0x60, 0xbc, 0xbf, 0x33, 0x7b, 0x6a,
-	0x1b, 0xf7, 0xcf, 0xed, 0x6e, 0xcc, 0xe4, 0x28, 0x0f, 0x51, 0x04, 0x63, 0x5c, 0x41, 0xeb, 0xc3,
-	0x17, 0xc3, 0x33, 0x2c, 0x8b, 0x94, 0x0a, 0xb5, 0x20, 0x06, 0x95, 0x74, 0xef, 0xba, 0x66, 0xfd,
-	0x38, 0x2a, 0x03, 0xb0, 0x2f, 0xac, 0xe6, 0x09, 0x48, 0x92, 0x68, 0x0a, 0xdb, 0x43, 0x6b, 0xa2,
-	0x40, 0x9f, 0x98, 0x9d, 0xce, 0x97, 0x33, 0xfa, 0x19, 0x9e, 0x77, 0xf5, 0xf0, 0x7a, 0x57, 0x6b,
-	0xd9, 0x0e, 0x5e, 0x17, 0xbe, 0x2c, 0x2d, 0xed, 0x4b, 0xeb, 0xe7, 0x01, 0x9b, 0xe4, 0x6c, 0xf8,
-	0xdd, 0xe6, 0x1d, 0x65, 0xbe, 0x65, 0x6f, 0xae, 0x35, 0x4f, 0x94, 0xa7, 0x53, 0xbf, 0xa9, 0x99,
-	0xfd, 0xc3, 0xd9, 0xc2, 0x35, 0xe7, 0x0b, 0xd7, 0x7c, 0x59, 0xb8, 0xe6, 0xed, 0xd2, 0x35, 0xe6,
-	0x4b, 0xd7, 0x78, 0x5c, 0xba, 0xc6, 0xe9, 0xde, 0xc7, 0x50, 0xb3, 0x22, 0x95, 0xe0, 0x43, 0x16,
-	0xfb, 0x4a, 0x50, 0xcb, 0xfa, 0x4a, 0xf7, 0x7c, 0xa5, 0xac, 0x72, 0x0e, 0x1b, 0xea, 0xa3, 0x77,
-	0xdf, 0x02, 0x00, 0x00, 0xff, 0xff, 0x74, 0x93, 0xb4, 0x2f, 0x74, 0x02, 0x00, 0x00,
+	// 1156 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xa4, 0x96, 0x41, 0x4f, 0x1b, 0x47,
+	0x14, 0xc7, 0x59, 0x08, 0x06, 0x3f, 0x07, 0x30, 0x53, 0xa2, 0x1a, 0x87, 0xd8, 0xd4, 0xa9, 0x5a,
+	0x92, 0xc8, 0xbb, 0x85, 0xb4, 0xea, 0x21, 0x27, 0x1c, 0x4c, 0x4a, 0x55, 0x41, 0xba, 0x6b, 0x2b,
+	0x55, 0xab, 0xca, 0x1a, 0xef, 0x0e, 0xeb, 0x55, 0xbc, 0x33, 0x66, 0x77, 0x96, 0x42, 0x8f, 0x55,
+	0x3f, 0x40, 0xa5, 0x4a, 0xfd, 0x0a, 0xad, 0x7a, 0x42, 0x55, 0x3e, 0x04, 0xc7, 0x28, 0xbd, 0x54,
+	0x3d, 0x90, 0x0a, 0x2a, 0xf5, 0x43, 0xf4, 0x52, 0xed, 0xcc, 0xac, 0xb1, 0x65, 0x43, 0xc0, 0xbd,
+	0x80, 0x67, 0xe6, 0xbd, 0xdf, 0xfc, 0xe7, 0xed, 0x7b, 0x6f, 0x06, 0x8a, 0x76, 0x0b, 0x7b, 0xd4,
+	0xc7, 0x1e, 0x35, 0xc2, 0xa8, 0xd3, 0x69, 0x1f, 0x1a, 0xfb, 0xab, 0xc6, 0x5e, 0x44, 0x82, 0x43,
+	0xbd, 0x13, 0x30, 0xce, 0xd0, 0x5b, 0x5d, 0x03, 0x5d, 0x1a, 0xe8, 0xfb, 0xab, 0xf9, 0x79, 0xec,
+	0x7b, 0x94, 0x19, 0xe2, 0xaf, 0xb4, 0xcb, 0x17, 0x86, 0x81, 0x9a, 0x51, 0x40, 0xd5, 0xfa, 0x7d,
+	0x9b, 0x85, 0x3e, 0x0b, 0x8d, 0x26, 0x0e, 0x89, 0xdc, 0xc0, 0xd8, 0x5f, 0x6d, 0x12, 0x8e, 0x57,
+	0x8d, 0x0e, 0x76, 0x3d, 0x8a, 0xb9, 0xc7, 0x68, 0x97, 0xd5, 0x63, 0x9b, 0x58, 0xd9, 0xcc, 0x4b,
+	0xd6, 0x17, 0xe5, 0x7a, 0x43, 0x8c, 0x0c, 0x39, 0x50, 0x4b, 0x0b, 0x2e, 0x73, 0x99, 0x9c, 0x8f,
+	0x7f, 0xa9, 0xd9, 0x25, 0x97, 0x31, 0xb7, 0x4d, 0x0c, 0xdc, 0xf1, 0x0c, 0x4c, 0x29, 0xe3, 0x62,
+	0x37, 0xe5, 0x53, 0x9a, 0x83, 0x19, 0x4b, 0x48, 0x36, 0xc9, 0x5e, 0x44, 0x42, 0x5e, 0x8a, 0x60,
+	0x36, 0x99, 0x08, 0x3b, 0x8c, 0x86, 0x04, 0xd9, 0x90, 0x92, 0xa7, 0xca, 0x69, 0xcb, 0x13, 0x2b,
+	0x99, 0xb5, 0x45, 0x5d, 0xed, 0x1a, 0x4b, 0xd4, 0x95, 0x44, 0xfd, 0x31, 0xf3, 0x68, 0xe5, 0x83,
+	0xe3, 0x93, 0xe2, 0xd8, 0xaf, 0xaf, 0x8b, 0x2b, 0xae, 0xc7, 0x5b, 0x51, 0x53, 0xb7, 0x99, 0xaf,
+	0x24, 0xaa, 0x7f, 0xe5, 0xd0, 0x79, 0x6e, 0xf0, 0xc3, 0x0e, 0x09, 0x85, 0x43, 0x68, 0x2a, 0x74,
+	0x89, 0xc3, 0x74, 0x25, 0x0a, 0xa8, 0xd5, 0x66, 0x1c, 0x65, 0x61, 0x22, 0x24, 0x7b, 0x39, 0x6d,
+	0x59, 0x5b, 0x99, 0x31, 0xe3, 0x9f, 0x68, 0x11, 0xa6, 0x9d, 0x88, 0x34, 0xb8, 0xe7, 0x93, 0xdc,
+	0xf8, 0xb2, 0xb6, 0x32, 0x61, 0x4e, 0x39, 0x11, 0xa9, 0x79, 0x3e, 0x41, 0x8f, 0x20, 0x15, 0x72,
+	0xcc, 0xa3, 0x30, 0x37, 0xb1, 0xac, 0xad, 0xcc, 0xae, 0xdd, 0xd5, 0x87, 0x7c, 0x34, 0x3d, 0x61,
+	0x5b, 0xc2, 0xd4, 0x54, 0x2e, 0xa5, 0x22, 0xdc, 0xf9, 0x3c, 0xfe, 0x1c, 0x26, 0x09, 0x49, 0xb0,
+	0x4f, 0x84, 0x95, 0xb4, 0x50, 0xd1, 0x78, 0x3d, 0x09, 0x85, 0x8b, 0x2c, 0x54, 0x78, 0x3e, 0x86,
+	0x94, 0xcd, 0xe8, 0xae, 0xe7, 0x0a, 0xc1, 0x99, 0xb5, 0xe2, 0x85, 0x02, 0x1e, 0x0b, 0x33, 0x53,
+	0x99, 0xa3, 0x67, 0x30, 0xcb, 0x19, 0xc7, 0xed, 0x06, 0x09, 0xed, 0x80, 0x7d, 0x43, 0x1c, 0x71,
+	0xb4, 0xb4, 0x0c, 0xe2, 0x9f, 0x27, 0xc5, 0x5b, 0x32, 0x64, 0xa1, 0xf3, 0x5c, 0xf7, 0x98, 0xe1,
+	0x63, 0xde, 0xd2, 0xb7, 0x28, 0x7f, 0xf5, 0xa2, 0x0c, 0x2a, 0xfe, 0x5b, 0x94, 0xff, 0xf2, 0xcf,
+	0xd1, 0x7d, 0xcd, 0x9c, 0x11, 0x9c, 0xaa, 0xc2, 0x20, 0x0b, 0x6e, 0x4a, 0x70, 0x9c, 0x82, 0xc4,
+	0x11, 0x81, 0x19, 0x05, 0x9b, 0x11, 0x94, 0x8a, 0x80, 0xa0, 0x4f, 0x20, 0x25, 0x75, 0xe6, 0x6e,
+	0x8c, 0x88, 0x53, 0xfe, 0x68, 0x1b, 0xd2, 0x01, 0x89, 0xc3, 0xe3, 0x51, 0x37, 0x37, 0x39, 0x22,
+	0xec, 0x1c, 0x81, 0xbe, 0x86, 0xf9, 0xdd, 0x88, 0x3a, 0x1e, 0x75, 0x1b, 0x61, 0x8b, 0x05, 0x7c,
+	0x17, 0xb7, 0xdb, 0xb9, 0xd4, 0x88, 0xdc, 0xac, 0x42, 0x59, 0x09, 0x29, 0xce, 0x3d, 0x4a, 0x0e,
+	0x78, 0x23, 0x4e, 0xc9, 0x29, 0x91, 0x92, 0x53, 0xf1, 0xd8, 0x22, 0x7b, 0xa8, 0x04, 0x33, 0x62,
+	0xa9, 0x9b, 0x9b, 0xd3, 0x22, 0x37, 0x33, 0xf1, 0xe4, 0x86, 0xca, 0xcf, 0x2f, 0x60, 0xae, 0x6b,
+	0x83, 0x7d, 0x16, 0x51, 0x9e, 0x4b, 0x8f, 0xfa, 0x99, 0x15, 0x77, 0x5d, 0x60, 0xd0, 0x06, 0x4c,
+	0x87, 0x76, 0x8b, 0x38, 0x51, 0x9b, 0xe4, 0x40, 0x54, 0xe6, 0x9d, 0x4b, 0x73, 0xbf, 0x92, 0x8e,
+	0x77, 0x94, 0xa8, 0xae, 0x67, 0xa9, 0x35, 0x98, 0xe0, 0x26, 0xb1, 0x59, 0xe0, 0x24, 0x35, 0x80,
+	0x36, 0x01, 0xce, 0xbb, 0x94, 0x4a, 0xf2, 0xf7, 0xfa, 0x7a, 0x80, 0xec, 0x99, 0x49, 0x27, 0x78,
+	0x8a, 0x5d, 0xa2, 0x7c, 0xcd, 0x1e, 0xcf, 0xd2, 0x91, 0x06, 0xc5, 0x0b, 0xb7, 0x52, 0xc5, 0xb4,
+	0x01, 0x53, 0x81, 0x9c, 0x52, 0xcd, 0xe6, 0xe2, 0x6a, 0x92, 0xae, 0xbd, 0x87, 0x4a, 0x5c, 0xd1,
+	0x93, 0x3e, 0xc5, 0xe3, 0x42, 0xf1, 0xfb, 0x6f, 0x54, 0x2c, 0x25, 0xf4, 0x49, 0xbe, 0x0d, 0x8b,
+	0x42, 0xb1, 0xec, 0x88, 0x56, 0xe4, 0xfb, 0x38, 0xe8, 0x76, 0xca, 0xa3, 0x14, 0xe4, 0x87, 0xad,
+	0xaa, 0xa3, 0x2c, 0xc0, 0xa4, 0x43, 0x28, 0xf3, 0x45, 0xc4, 0xd2, 0xa6, 0x1c, 0x9c, 0xd7, 0xa6,
+	0x6a, 0xa9, 0xe3, 0xff, 0xab, 0x36, 0xe5, 0xce, 0xe8, 0x11, 0xdc, 0x8c, 0x4b, 0xbd, 0x81, 0x1d,
+	0x27, 0x20, 0x61, 0xa8, 0x0a, 0x3e, 0xf7, 0xea, 0x45, 0x79, 0x41, 0xf9, 0xad, 0xcb, 0x15, 0x8b,
+	0x07, 0x1e, 0x75, 0xcd, 0x4c, 0x6c, 0xad, 0xa6, 0x50, 0x13, 0x16, 0x7a, 0x9d, 0x1b, 0x4d, 0xdc,
+	0xc6, 0xd4, 0x26, 0x23, 0x97, 0x39, 0xea, 0x81, 0x57, 0x24, 0x0b, 0x7d, 0x05, 0x59, 0xb2, 0xbb,
+	0x4b, 0x6c, 0xee, 0xed, 0x93, 0xe4, 0xe4, 0xa3, 0x56, 0xfe, 0x5c, 0x97, 0xa4, 0x4e, 0xff, 0x29,
+	0x80, 0x8f, 0x0f, 0x12, 0xac, 0x2c, 0xfc, 0x07, 0xc7, 0x27, 0x45, 0xed, 0x8a, 0x58, 0x33, 0xed,
+	0xe3, 0x03, 0xc5, 0x7a, 0x06, 0xf3, 0xe7, 0xac, 0x06, 0xa6, 0x76, 0x8b, 0x05, 0xa2, 0xea, 0xaf,
+	0x89, 0x9c, 0xeb, 0x22, 0xd7, 0x05, 0x03, 0x3d, 0x81, 0xe9, 0x16, 0xc1, 0x4e, 0xc0, 0x98, 0x2f,
+	0xba, 0xc4, 0x35, 0x79, 0x5d, 0xe7, 0xf8, 0xd6, 0x08, 0x64, 0xfd, 0xa8, 0x7b, 0x63, 0xf4, 0x76,
+	0xa2, 0x38, 0xf2, 0xde, 0x88, 0xf3, 0x40, 0x66, 0x66, 0x82, 0x57, 0xb7, 0x07, 0x8c, 0x9a, 0x07,
+	0x82, 0xd6, 0x53, 0xeb, 0xc4, 0xb9, 0xff, 0xbd, 0x06, 0xb3, 0xfd, 0x57, 0x31, 0x5a, 0x86, 0xa5,
+	0x4a, 0xdd, 0xdc, 0x6e, 0x58, 0x9f, 0xed, 0xd4, 0x1a, 0x56, 0x6d, 0xbd, 0x56, 0xb7, 0x1a, 0xf5,
+	0x6d, 0xeb, 0x69, 0xf5, 0xf1, 0xd6, 0xe6, 0x56, 0x75, 0x23, 0x3b, 0x86, 0x16, 0xe1, 0xd6, 0x80,
+	0xc5, 0xc6, 0xce, 0x76, 0x35, 0xab, 0xa1, 0x1c, 0x2c, 0x0c, 0x2e, 0xd5, 0xab, 0xd9, 0x71, 0x74,
+	0x1b, 0xde, 0x1e, 0x58, 0xd9, 0xac, 0xd7, 0xea, 0x66, 0x35, 0x3b, 0xb1, 0xf6, 0xef, 0x0d, 0x98,
+	0x14, 0x95, 0x8b, 0xbe, 0x85, 0x4c, 0xad, 0xa7, 0x90, 0x4a, 0x43, 0xbb, 0x4d, 0xdf, 0x03, 0x29,
+	0x7f, 0xf7, 0x52, 0x1b, 0x59, 0xfc, 0xa5, 0xd2, 0x77, 0xbf, 0xff, 0xfd, 0xe3, 0xf8, 0x12, 0xca,
+	0x1b, 0xc3, 0x9e, 0x86, 0x22, 0x32, 0xe8, 0x67, 0x0d, 0xe6, 0x07, 0x9e, 0x15, 0x68, 0x6d, 0x28,
+	0xfe, 0xd2, 0x57, 0x4a, 0xfe, 0xe1, 0xb5, 0x7c, 0x94, 0xc4, 0x7b, 0x42, 0xe2, 0x5d, 0xf4, 0xce,
+	0x50, 0x89, 0xbd, 0x49, 0x80, 0x7e, 0xd3, 0x00, 0x0d, 0x36, 0x6d, 0x74, 0xb5, 0x6d, 0xfb, 0x6f,
+	0x93, 0xfc, 0x87, 0xd7, 0x73, 0x52, 0x62, 0x57, 0x85, 0xd8, 0x07, 0xe8, 0xde, 0x1b, 0xc5, 0x1a,
+	0xc9, 0x25, 0xf0, 0x93, 0x96, 0x3c, 0x6d, 0x55, 0x67, 0x46, 0xfa, 0xc5, 0x5b, 0x0f, 0x6b, 0xf0,
+	0x79, 0xe3, 0xca, 0xf6, 0x4a, 0xe5, 0xbb, 0x42, 0x65, 0x01, 0x2d, 0x0d, 0x55, 0x19, 0x4a, 0xeb,
+	0xca, 0xce, 0xf1, 0x69, 0x41, 0x7b, 0x79, 0x5a, 0xd0, 0xfe, 0x3a, 0x2d, 0x68, 0x3f, 0x9c, 0x15,
+	0xc6, 0x5e, 0x9e, 0x15, 0xc6, 0xfe, 0x38, 0x2b, 0x8c, 0x7d, 0xf9, 0x51, 0xef, 0xb3, 0x39, 0x38,
+	0xec, 0x70, 0x56, 0x66, 0x81, 0x5b, 0x16, 0x30, 0x89, 0x2c, 0x0b, 0xe6, 0x41, 0x42, 0x15, 0x2f,
+	0xe9, 0x66, 0x4a, 0x3c, 0xe5, 0x1f, 0xfe, 0x17, 0x00, 0x00, 0xff, 0xff, 0xdb, 0x3c, 0x97, 0x49,
+	0xd0, 0x0c, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -161,20 +654,21 @@ const _ = grpc.SupportPackageIsVersion4
 // QueryClient is the client API for Query service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://godoc.org/google.golang.org/grpc#ClientConn.NewStream.
-//
-// Deprecated: Do not use.
 type QueryClient interface {
-	// TotalSupply queries the total supply of all coins.
+	// TotalSupply returns the bank total supply of every denom.
 	TotalSupply(ctx context.Context, in *SupplyRequest, opts ...grpc.CallOption) (*SupplyResponse, error)
-	// LiquidSupply queries the liquid supply of all coins.
-	LiquidSupply(ctx context.Context, in *SupplyRequest, opts ...grpc.CallOption) (*SupplyResponse, error)
+	// ReserveBurnStatus returns the reserve burn configuration, progress and schedule.
+	ReserveBurnStatus(ctx context.Context, in *QueryReserveBurnStatusRequest, opts ...grpc.CallOption) (*QueryReserveBurnStatusResponse, error)
+	// ReserveBurnRecords returns the executed reserve burns by schedule slot.
+	ReserveBurnRecords(ctx context.Context, in *QueryReserveBurnRecordsRequest, opts ...grpc.CallOption) (*QueryReserveBurnRecordsResponse, error)
+	// SupplySummary returns bank supply, effective supply and the maximum supply.
+	SupplySummary(ctx context.Context, in *QuerySupplySummaryRequest, opts ...grpc.CallOption) (*QuerySupplySummaryResponse, error)
 }
 
 type queryClient struct {
 	cc grpc1.ClientConn
 }
 
-// Deprecated: Do not use.
 func NewQueryClient(cc grpc1.ClientConn) QueryClient {
 	return &queryClient{cc}
 }
@@ -188,9 +682,27 @@ func (c *queryClient) TotalSupply(ctx context.Context, in *SupplyRequest, opts .
 	return out, nil
 }
 
-func (c *queryClient) LiquidSupply(ctx context.Context, in *SupplyRequest, opts ...grpc.CallOption) (*SupplyResponse, error) {
-	out := new(SupplyResponse)
-	err := c.cc.Invoke(ctx, "/chainmain.supply.v1.Query/LiquidSupply", in, out, opts...)
+func (c *queryClient) ReserveBurnStatus(ctx context.Context, in *QueryReserveBurnStatusRequest, opts ...grpc.CallOption) (*QueryReserveBurnStatusResponse, error) {
+	out := new(QueryReserveBurnStatusResponse)
+	err := c.cc.Invoke(ctx, "/chainmain.supply.v1.Query/ReserveBurnStatus", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) ReserveBurnRecords(ctx context.Context, in *QueryReserveBurnRecordsRequest, opts ...grpc.CallOption) (*QueryReserveBurnRecordsResponse, error) {
+	out := new(QueryReserveBurnRecordsResponse)
+	err := c.cc.Invoke(ctx, "/chainmain.supply.v1.Query/ReserveBurnRecords", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryClient) SupplySummary(ctx context.Context, in *QuerySupplySummaryRequest, opts ...grpc.CallOption) (*QuerySupplySummaryResponse, error) {
+	out := new(QuerySupplySummaryResponse)
+	err := c.cc.Invoke(ctx, "/chainmain.supply.v1.Query/SupplySummary", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -198,16 +710,17 @@ func (c *queryClient) LiquidSupply(ctx context.Context, in *SupplyRequest, opts 
 }
 
 // QueryServer is the server API for Query service.
-//
-// Deprecated: Do not use.
 type QueryServer interface {
-	// TotalSupply queries the total supply of all coins.
+	// TotalSupply returns the bank total supply of every denom.
 	TotalSupply(context.Context, *SupplyRequest) (*SupplyResponse, error)
-	// LiquidSupply queries the liquid supply of all coins.
-	LiquidSupply(context.Context, *SupplyRequest) (*SupplyResponse, error)
+	// ReserveBurnStatus returns the reserve burn configuration, progress and schedule.
+	ReserveBurnStatus(context.Context, *QueryReserveBurnStatusRequest) (*QueryReserveBurnStatusResponse, error)
+	// ReserveBurnRecords returns the executed reserve burns by schedule slot.
+	ReserveBurnRecords(context.Context, *QueryReserveBurnRecordsRequest) (*QueryReserveBurnRecordsResponse, error)
+	// SupplySummary returns bank supply, effective supply and the maximum supply.
+	SupplySummary(context.Context, *QuerySupplySummaryRequest) (*QuerySupplySummaryResponse, error)
 }
 
-// Deprecated: Do not use.
 // UnimplementedQueryServer can be embedded to have forward compatible implementations.
 type UnimplementedQueryServer struct {
 }
@@ -215,11 +728,16 @@ type UnimplementedQueryServer struct {
 func (*UnimplementedQueryServer) TotalSupply(ctx context.Context, req *SupplyRequest) (*SupplyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TotalSupply not implemented")
 }
-func (*UnimplementedQueryServer) LiquidSupply(ctx context.Context, req *SupplyRequest) (*SupplyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method LiquidSupply not implemented")
+func (*UnimplementedQueryServer) ReserveBurnStatus(ctx context.Context, req *QueryReserveBurnStatusRequest) (*QueryReserveBurnStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReserveBurnStatus not implemented")
+}
+func (*UnimplementedQueryServer) ReserveBurnRecords(ctx context.Context, req *QueryReserveBurnRecordsRequest) (*QueryReserveBurnRecordsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReserveBurnRecords not implemented")
+}
+func (*UnimplementedQueryServer) SupplySummary(ctx context.Context, req *QuerySupplySummaryRequest) (*QuerySupplySummaryResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SupplySummary not implemented")
 }
 
-// Deprecated: Do not use.
 func RegisterQueryServer(s grpc1.Server, srv QueryServer) {
 	s.RegisterService(&_Query_serviceDesc, srv)
 }
@@ -242,24 +760,61 @@ func _Query_TotalSupply_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Query_LiquidSupply_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SupplyRequest)
+func _Query_ReserveBurnStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryReserveBurnStatusRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(QueryServer).LiquidSupply(ctx, in)
+		return srv.(QueryServer).ReserveBurnStatus(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/chainmain.supply.v1.Query/LiquidSupply",
+		FullMethod: "/chainmain.supply.v1.Query/ReserveBurnStatus",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(QueryServer).LiquidSupply(ctx, req.(*SupplyRequest))
+		return srv.(QueryServer).ReserveBurnStatus(ctx, req.(*QueryReserveBurnStatusRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Query_ReserveBurnRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryReserveBurnRecordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).ReserveBurnRecords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/chainmain.supply.v1.Query/ReserveBurnRecords",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).ReserveBurnRecords(ctx, req.(*QueryReserveBurnRecordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Query_SupplySummary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySupplySummaryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServer).SupplySummary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/chainmain.supply.v1.Query/SupplySummary",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServer).SupplySummary(ctx, req.(*QuerySupplySummaryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+var Query_serviceDesc = _Query_serviceDesc
 var _Query_serviceDesc = grpc.ServiceDesc{
 	ServiceName: "chainmain.supply.v1.Query",
 	HandlerType: (*QueryServer)(nil),
@@ -269,8 +824,16 @@ var _Query_serviceDesc = grpc.ServiceDesc{
 			Handler:    _Query_TotalSupply_Handler,
 		},
 		{
-			MethodName: "LiquidSupply",
-			Handler:    _Query_LiquidSupply_Handler,
+			MethodName: "ReserveBurnStatus",
+			Handler:    _Query_ReserveBurnStatus_Handler,
+		},
+		{
+			MethodName: "ReserveBurnRecords",
+			Handler:    _Query_ReserveBurnRecords_Handler,
+		},
+		{
+			MethodName: "SupplySummary",
+			Handler:    _Query_SupplySummary_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -337,6 +900,416 @@ func (m *SupplyResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *BurnSlot) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *BurnSlot) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *BurnSlot) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Status != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Status))
+		i--
+		dAtA[i] = 0x18
+	}
+	if m.DueTime != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.DueTime))
+		i--
+		dAtA[i] = 0x10
+	}
+	if m.Seq != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.Seq))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryReserveBurnStatusRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryReserveBurnStatusRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryReserveBurnStatusRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryReserveBurnStatusResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryReserveBurnStatusResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryReserveBurnStatusResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Schedule) > 0 {
+		for iNdEx := len(m.Schedule) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Schedule[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x52
+		}
+	}
+	{
+		size := m.NextDueAmount.Size()
+		i -= size
+		if _, err := m.NextDueAmount.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x4a
+	if m.NextDueTime != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.NextDueTime))
+		i--
+		dAtA[i] = 0x40
+	}
+	if m.NextSeq != 0 {
+		i = encodeVarintQuery(dAtA, i, uint64(m.NextSeq))
+		i--
+		dAtA[i] = 0x38
+	}
+	{
+		size := m.FundingShortfall.Size()
+		i -= size
+		if _, err := m.FundingShortfall.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x32
+	{
+		size := m.Remaining.Size()
+		i -= size
+		if _, err := m.Remaining.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x2a
+	{
+		size := m.Escrow.Size()
+		i -= size
+		if _, err := m.Escrow.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
+	{
+		size := m.TotalBurned.Size()
+		i -= size
+		if _, err := m.TotalBurned.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x1a
+	{
+		size := m.TotalEscrowed.Size()
+		i -= size
+		if _, err := m.TotalEscrowed.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	if m.Config != nil {
+		{
+			size, err := m.Config.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryReserveBurnRecordsRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryReserveBurnRecordsRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryReserveBurnRecordsRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryReserveBurnRecordsResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryReserveBurnRecordsResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QueryReserveBurnRecordsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		{
+			size, err := m.Pagination.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Records) > 0 {
+		for iNdEx := len(m.Records) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Records[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintQuery(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QuerySupplySummaryRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QuerySupplySummaryRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QuerySupplySummaryRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *QuerySupplySummaryResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QuerySupplySummaryResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *QuerySupplySummaryResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	{
+		size := m.TotalReserveBurned.Size()
+		i -= size
+		if _, err := m.TotalReserveBurned.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x52
+	{
+		size := m.ReserveEscrow.Size()
+		i -= size
+		if _, err := m.ReserveEscrow.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x4a
+	if m.Headroom != nil {
+		{
+			size := m.Headroom.Size()
+			i -= size
+			if _, err := m.Headroom.MarshalTo(dAtA[i:]); err != nil {
+				return 0, err
+			}
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x42
+	}
+	if m.MaxSupplyAnchor != nil {
+		{
+			size := m.MaxSupplyAnchor.Size()
+			i -= size
+			if _, err := m.MaxSupplyAnchor.MarshalTo(dAtA[i:]); err != nil {
+				return 0, err
+			}
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x3a
+	}
+	if m.MaxSupply != nil {
+		{
+			size := m.MaxSupply.Size()
+			i -= size
+			if _, err := m.MaxSupply.MarshalTo(dAtA[i:]); err != nil {
+				return 0, err
+			}
+			i = encodeVarintQuery(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x32
+	}
+	{
+		size := m.EffectiveSupply.Size()
+		i -= size
+		if _, err := m.EffectiveSupply.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x2a
+	{
+		size := m.BurnAddressBalance.Size()
+		i -= size
+		if _, err := m.BurnAddressBalance.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x22
+	if len(m.BurnAddress) > 0 {
+		i -= len(m.BurnAddress)
+		copy(dAtA[i:], m.BurnAddress)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.BurnAddress)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	{
+		size := m.TotalSupply.Size()
+		i -= size
+		if _, err := m.TotalSupply.MarshalTo(dAtA[i:]); err != nil {
+			return 0, err
+		}
+		i = encodeVarintQuery(dAtA, i, uint64(size))
+	}
+	i--
+	dAtA[i] = 0x12
+	if len(m.Denom) > 0 {
+		i -= len(m.Denom)
+		copy(dAtA[i:], m.Denom)
+		i = encodeVarintQuery(dAtA, i, uint64(len(m.Denom)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
 func encodeVarintQuery(dAtA []byte, offset int, v uint64) int {
 	offset -= sovQuery(v)
 	base := offset
@@ -369,6 +1342,150 @@ func (m *SupplyResponse) Size() (n int) {
 			n += 1 + l + sovQuery(uint64(l))
 		}
 	}
+	return n
+}
+
+func (m *BurnSlot) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Seq != 0 {
+		n += 1 + sovQuery(uint64(m.Seq))
+	}
+	if m.DueTime != 0 {
+		n += 1 + sovQuery(uint64(m.DueTime))
+	}
+	if m.Status != 0 {
+		n += 1 + sovQuery(uint64(m.Status))
+	}
+	return n
+}
+
+func (m *QueryReserveBurnStatusRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *QueryReserveBurnStatusResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Config != nil {
+		l = m.Config.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = m.TotalEscrowed.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.TotalBurned.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.Escrow.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.Remaining.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.FundingShortfall.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	if m.NextSeq != 0 {
+		n += 1 + sovQuery(uint64(m.NextSeq))
+	}
+	if m.NextDueTime != 0 {
+		n += 1 + sovQuery(uint64(m.NextDueTime))
+	}
+	l = m.NextDueAmount.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	if len(m.Schedule) > 0 {
+		for _, e := range m.Schedule {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *QueryReserveBurnRecordsRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QueryReserveBurnRecordsResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Records) > 0 {
+		for _, e := range m.Records {
+			l = e.Size()
+			n += 1 + l + sovQuery(uint64(l))
+		}
+	}
+	if m.Pagination != nil {
+		l = m.Pagination.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	return n
+}
+
+func (m *QuerySupplySummaryRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *QuerySupplySummaryResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Denom)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = m.TotalSupply.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = len(m.BurnAddress)
+	if l > 0 {
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = m.BurnAddressBalance.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.EffectiveSupply.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	if m.MaxSupply != nil {
+		l = m.MaxSupply.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.MaxSupplyAnchor != nil {
+		l = m.MaxSupplyAnchor.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	if m.Headroom != nil {
+		l = m.Headroom.Size()
+		n += 1 + l + sovQuery(uint64(l))
+	}
+	l = m.ReserveEscrow.Size()
+	n += 1 + l + sovQuery(uint64(l))
+	l = m.TotalReserveBurned.Size()
+	n += 1 + l + sovQuery(uint64(l))
 	return n
 }
 
@@ -488,6 +1605,1173 @@ func (m *SupplyResponse) Unmarshal(dAtA []byte) error {
 			}
 			m.Supply = append(m.Supply, types.Coin{})
 			if err := m.Supply[len(m.Supply)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *BurnSlot) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: BurnSlot: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: BurnSlot: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Seq", wireType)
+			}
+			m.Seq = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Seq |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field DueTime", wireType)
+			}
+			m.DueTime = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.DueTime |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Status", wireType)
+			}
+			m.Status = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Status |= BurnSlotStatus(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryReserveBurnStatusRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryReserveBurnStatusRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryReserveBurnStatusRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryReserveBurnStatusResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryReserveBurnStatusResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryReserveBurnStatusResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Config", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Config == nil {
+				m.Config = &BurnConfig{}
+			}
+			if err := m.Config.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalEscrowed", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.TotalEscrowed.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalBurned", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.TotalBurned.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Escrow", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Escrow.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Remaining", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.Remaining.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 6:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FundingShortfall", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.FundingShortfall.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 7:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field NextSeq", wireType)
+			}
+			m.NextSeq = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.NextSeq |= uint32(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 8:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field NextDueTime", wireType)
+			}
+			m.NextDueTime = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.NextDueTime |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 9:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field NextDueAmount", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.NextDueAmount.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 10:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Schedule", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Schedule = append(m.Schedule, BurnSlot{})
+			if err := m.Schedule[len(m.Schedule)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryReserveBurnRecordsRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryReserveBurnRecordsRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryReserveBurnRecordsRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageRequest{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryReserveBurnRecordsResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryReserveBurnRecordsResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryReserveBurnRecordsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Records", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Records = append(m.Records, BurnRecord{})
+			if err := m.Records[len(m.Records)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Pagination", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Pagination == nil {
+				m.Pagination = &query.PageResponse{}
+			}
+			if err := m.Pagination.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QuerySupplySummaryRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QuerySupplySummaryRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QuerySupplySummaryRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipQuery(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QuerySupplySummaryResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowQuery
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QuerySupplySummaryResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QuerySupplySummaryResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Denom", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Denom = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalSupply", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.TotalSupply.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field BurnAddress", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.BurnAddress = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field BurnAddressBalance", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.BurnAddressBalance.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EffectiveSupply", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.EffectiveSupply.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 6:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MaxSupply", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			var v cosmossdk_io_math.Int
+			m.MaxSupply = &v
+			if err := m.MaxSupply.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 7:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MaxSupplyAnchor", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			var v cosmossdk_io_math.Int
+			m.MaxSupplyAnchor = &v
+			if err := m.MaxSupplyAnchor.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 8:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Headroom", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			var v cosmossdk_io_math.Int
+			m.Headroom = &v
+			if err := m.Headroom.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 9:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ReserveEscrow", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.ReserveEscrow.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 10:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field TotalReserveBurned", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowQuery
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthQuery
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthQuery
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if err := m.TotalReserveBurned.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex

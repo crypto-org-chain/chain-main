@@ -92,15 +92,22 @@ def test_transfer(cluster):
     assert newest["tx_responses"][0]["txhash"] == rsp["txhash"]
 
 
-def test_liquid_supply(cluster):
+def test_supply_summary(cluster):
     """
-    Checks the total liquid supply in the system
+    Effective supply is bank supply minus the burn-address balance; without a reserve
+    burn configuration there is no cap
     """
-
-    liquid_supply = cluster.supply("liquid")["supply"]
-    assert liquid_supply[0]["denom"] == "basecro"
-    # # sum of all coins except the one with vesting time under accounts in config yaml
-    assert liquid_supply[0]["amount"] == "1640000000000"
+    summary = cluster.supply("summary")
+    assert summary["denom"] == "basecro"
+    total = int(summary["total_supply"])
+    burned = int(summary["burn_address_balance"])
+    assert int(summary["effective_supply"]) == total - burned
+    for field in ("max_supply", "max_supply_anchor", "headroom"):
+        assert summary.get(field) in (None, ""), summary
+    total_supply = cluster.supply("total")["supply"]
+    assert any(
+        c["denom"] == "basecro" and int(c["amount"]) == total for c in total_supply
+    )
 
 
 def test_statesync(cluster):
