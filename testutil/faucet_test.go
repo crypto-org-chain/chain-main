@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	tmproto "github.com/cometbft/cometbft/proto/tendermint/types"
+	"github.com/crypto-org-chain/chain-main/v8/app"
 	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/stretchr/testify/require"
 
@@ -12,6 +13,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
+	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
 func TestFaucetFunding(t *testing.T) {
@@ -67,4 +69,17 @@ func TestFaucetExhausted(t *testing.T) {
 
 	tooMuch := sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, testutil.FaucetGenesisAmount().AddRaw(1)))
 	require.Error(t, testutil.FundAccount(ctx, app.BankKeeper, sdk.AccAddress("faucet_recipient____"), tooMuch))
+}
+
+func TestSetupRejectsOtherBondDenom(t *testing.T) {
+	patch := func(a *app.ChainApp, gs app.GenesisState) app.GenesisState {
+		var sg stakingtypes.GenesisState
+		a.AppCodec().MustUnmarshalJSON(gs[stakingtypes.ModuleName], &sg)
+		sg.Params.BondDenom = "basecro"
+		gs[stakingtypes.ModuleName] = a.AppCodec().MustMarshalJSON(&sg)
+		return gs
+	}
+	require.PanicsWithValue(t,
+		`test genesis bond denom "basecro" must be "stake", the denom the faucet holds`,
+		func() { testutil.Setup(false, patch) })
 }
