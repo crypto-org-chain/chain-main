@@ -84,12 +84,10 @@ func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 	acc := app.AccountKeeper.GetAccount(ctx, reserveAddr)
 	accountType := fmt.Sprintf("%T", acc)
 	locked, swept := math.ZeroInt(), math.ZeroInt()
-	var original *supplytypes.ReserveSchedule
 
 	pva, isPeriodic := acc.(*vestingtypes.PeriodicVestingAccount)
 	if isPeriodic {
 		locked = pva.LockedCoins(ctx.BlockTime()).AmountOf(bondDenom)
-		original = reserveSchedule(pva, bondDenom)
 
 		// Bank refuses to move locked vesting coins, so the account becomes a plain one first.
 		base := authtypes.NewBaseAccount(reserveAddr, pva.GetPubKey(), pva.GetAccountNumber(), pva.GetSequence())
@@ -139,7 +137,6 @@ func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 		LockedAtUpgrade:    locked,
 		TotalEscrowed:      cfg.TotalEscrowed(),
 		FundingShortfall:   cfg.FundingShortfall(),
-		OriginalSchedule:   original,
 	}); err != nil {
 		return err
 	}
@@ -152,19 +149,6 @@ func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 		"swept", swept, "total_escrowed", cfg.TotalEscrowed(), "funding_shortfall", cfg.FundingShortfall(),
 		"max_supply_anchor", effective, "first_due", cfg.DueTime(cfg.FirstSeq))
 	return nil
-}
-
-func reserveSchedule(pva *vestingtypes.PeriodicVestingAccount, bondDenom string) *supplytypes.ReserveSchedule {
-	s := &supplytypes.ReserveSchedule{
-		Start:   pva.StartTime,
-		Periods: uint32(len(pva.VestingPeriods)),
-		Tranche: math.ZeroInt(),
-	}
-	if len(pva.VestingPeriods) > 0 {
-		s.PeriodSeconds = pva.VestingPeriods[0].Length
-		s.Tranche = pva.VestingPeriods[0].Amount.AmountOf(bondDenom)
-	}
-	return s
 }
 
 // removeMintModuleAccount deletes the x/mint module account when it is empty, so no

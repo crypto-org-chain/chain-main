@@ -7,23 +7,6 @@ import "gogoproto/gogo.proto";
 
 option go_package = "github.com/crypto-org-chain/chain-main/x/supply/types";
 
-// ReserveSchedule is the Strategic Reserve vesting schedule replaced by the burn schedule.
-message ReserveSchedule {
-  // start is the unix start time of the vesting schedule.
-  int64 start = 1;
-  // periods is the number of vesting periods.
-  uint32 periods = 2;
-  // period_seconds is the length of one vesting period.
-  int64 period_seconds = 3;
-  // tranche is the amount vesting per period.
-  string tranche = 4 [
-    (cosmos_proto.scalar)  = "cosmos.Int",
-    (gogoproto.customtype) = "cosmossdk.io/math.Int",
-    (gogoproto.nullable)   = false,
-    (amino.dont_omitempty) = true
-  ];
-}
-
 // EventReserveEscrowed is emitted once by the upgrade handler after the reserve sweep.
 message EventReserveEscrowed {
   // reserve_address is the Strategic Reserve account.
@@ -65,8 +48,6 @@ message EventReserveEscrowed {
     (gogoproto.nullable)   = false,
     (amino.dont_omitempty) = true
   ];
-  // original_schedule is the reserve's vesting schedule; empty when the reserve was not a periodic vesting account.
-  ReserveSchedule original_schedule = 8;
 }
 
 // EventReserveBurn is emitted for every executed schedule slot, including partial and zero burns.
