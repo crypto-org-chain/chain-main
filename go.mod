@@ -361,8 +361,8 @@ replace (
 
 	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261202170310-8448fdfb48cd
 
-	// v11.2.0 on SDK v0.55, without main's channel v11 store migration and transfer aliasing
-	github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.2.0-sdk-v0.55
+	// v11.2.0 plus cosmos/ibc-go#9033 and cosmos/ibc-go#9080 on SDK v0.55, without main's channel v11 store migration and transfer aliasing
+	github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.2.1-sdk-v0.55
 )
 
 replace (

@@ -270,8 +270,8 @@ github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202170310-8448fdfb48c
 github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202170310-8448fdfb48cd/go.mod h1:RZQHWFcDWECnv6Y9stZhNFRwFhfewDzSDBlp8BTTmi0=
 github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261202170310-8448fdfb48cd h1:ExuIMlP8ROVVIG6FE9ENmkmhGT78Ao6TiNt3liHpvnw=
 github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261202170310-8448fdfb48cd/go.mod h1:c/kCG7jlPelHkK60Xe75DUoQMxsDQiin4e4htkpcMFo=
-github.com/crypto-org-chain/ibc-go/v11 v11.2.0-sdk-v0.55 h1:1IsR+13h3C1m+bj1wyWHJz2nGPpNIQ9DfVh7zQQKHns=
-github.com/crypto-org-chain/ibc-go/v11 v11.2.0-sdk-v0.55/go.mod h1:LpMs76GGrL0oYXFswN+1g5d6OG2Yb7Osxm3IC5kKhJ4=
+github.com/crypto-org-chain/ibc-go/v11 v11.2.1-sdk-v0.55 h1:CI7v743RgAlOfOaCf0BpqsoTLP92+nkSt/vIvd/ubpA=
+github.com/crypto-org-chain/ibc-go/v11 v11.2.1-sdk-v0.55/go.mod h1:LpMs76GGrL0oYXFswN+1g5d6OG2Yb7Osxm3IC5kKhJ4=
 github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMFLdQ=
 github.com/danieljoos/wincred v1.2.3/go.mod h1:6qqX0WNrS4RzPZ1tnroDzq9kY3fu1KwE7MRLQK4X0bs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
