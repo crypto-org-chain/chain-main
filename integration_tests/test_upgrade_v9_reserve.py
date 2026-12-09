@@ -381,38 +381,35 @@ def _assert_runway(cluster):
     assert int(rsp["base_runway_days"]) == pool // per_day, rsp
 
 
-def _assert_schedule_completed(cluster, upgrade_height):
-    """All 40 burns run, one per period from the upgrade block's time and never
-    early, the escrow ends empty and nothing burns after the last one."""
-    cfg = _burn_status(cluster)["config"]
+def _assert_schedule(cluster, upgrade_height):
+    """The schedule spreads the total over 40 burns, one per period from the upgrade
+    block's time, and the burns run so far were neither early nor a period late.
+    Running all 40 to the end is left to app.TestV9MainnetReserveBurnSchedule."""
+    status = _burn_status(cluster)
+    cfg = status["config"]
     last_seq, period = int(cfg["last_seq"]), int(cfg["period_seconds"])
     assert int(cfg["first_seq"]) == 1 and last_seq == 40, cfg
     assert int(cfg["total_to_burn"]) == RESERVE_TOTAL, cfg
     assert int(cfg["amount_per_burn"]) * last_seq == RESERVE_TOTAL, cfg
 
-    records = _wait_for_burns(cluster, last_seq)
-    _assert_burned(cluster, records, [RESERVE_PER_BURN] * last_seq)
-    upgrade_time = int(records[0]["block_time"])
+    records = _burn_records(cluster)
+    _assert_burned(cluster, records, [RESERVE_PER_BURN] * len(records))
     assert int(records[0]["height"]) == upgrade_height
+    upgrade_time = int(records[0]["block_time"])
     for r in records:
         scheduled = int(r["scheduled_time"])
         assert scheduled == upgrade_time + (int(r["seq"]) - 1) * period, r
         assert 0 <= int(r["block_time"]) - scheduled < period, r
 
-    status = _burn_status(cluster)
-    assert int(status["total_burned"]) == RESERVE_TOTAL, status
-    assert int(status["escrow"]) == 0 and int(status["remaining"]) == 0, status
-    assert int(status["next_seq"]) == last_seq + 1, status
-    assert {s["status"] for s in status["schedule"]} == {"BURN_SLOT_STATUS_DONE"}
-    assert _balance(cluster, ESCROW) == 0
-
-    after_last = int(records[-1]["scheduled_time"]) + 2 * period
-    wait_for_fn(
-        "two periods after the last burn",
-        lambda: _block_time(cluster).timestamp() >= after_last,
-    )
-    assert len(_burn_records(cluster)) == last_seq
-    assert int(_burn_status(cluster)["total_burned"]) == RESERVE_TOTAL
+    slots = status["schedule"]
+    assert [int(s["seq"]) for s in slots] == list(range(1, last_seq + 1)), slots
+    for s in slots:
+        assert int(s["due_time"]) == upgrade_time + (int(s["seq"]) - 1) * period, s
+    done = int(status["next_seq"]) - 1
+    assert [s["status"] == "BURN_SLOT_STATUS_DONE" for s in slots] == [
+        seq <= done for seq in range(1, last_seq + 1)
+    ], slots
+    assert int(status["remaining"]) == RESERVE_TOTAL - done * RESERVE_PER_BURN
 
 
 def _quiet_window(cluster, blocks=10):
@@ -431,8 +428,8 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     - the rewards pool is funded and a tier position is open.
     After v9:
     - the escrow holds exactly the total and the reserve keeps its vested coins;
-    - all 40 burns run, one per period from the upgrade block, and the cap holds in
-      every block;
+    - the 40 burns are scheduled one per period from the upgrade block, the first
+      ones run on time, and the cap holds in every block;
     - base rewards pay 3% of the stake out of the rewards pool, fees included, and a
       plain delegator earns 3% and withdraws it;
     - the pre-upgrade tier position still claims its bonus, exits and withdraws.
@@ -505,7 +502,7 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     assert bonus and int(_parse(bonus["rewards"])[0]["amount"]) > 0, rsp["events"]
     assert_v9_pre_upgrade_positions_lifecycle(cluster, tier_ctx)
 
-    _assert_schedule_completed(cluster, height)
+    _assert_schedule(cluster, height)
     _assert_cap_holds(cluster, height, _committed_height(cluster))
 
 
