@@ -49,14 +49,6 @@ func ReserveBurnSpecs() map[string]ReserveBurnSpec {
 			LastSeq:        40,
 			PeriodSeconds:  3600,
 		},
-		"crypto-org-chain-mainnet-dryrun-1": {
-			ReserveAddress: "cro1jgt29q28ehyc6p0fd5wqhwswfxv59lhppz3v65",
-			TotalToBurn:    total,
-			AmountPerBurn:  perBurn,
-			FirstSeq:       1,
-			LastSeq:        40,
-			PeriodSeconds:  3600,
-		},
 		"chaintest": {
 			ReserveAddress: "cro1jgt29q28ehyc6p0fd5wqhwswfxv59lhppz3v65",
 			TotalToBurn:    math.NewInt(400_000_000_000),

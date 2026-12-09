@@ -322,7 +322,7 @@ func (suite *AppTestSuite) TestBondDenomMintRestriction() {
 
 func (suite *AppTestSuite) TestReserveBurnSpecs() {
 	specs := app.ReserveBurnSpecs()
-	suite.Require().Len(specs, 4)
+	suite.Require().Len(specs, 3)
 	for chainID, spec := range specs {
 		_, bz, err := bech32.DecodeAndConvert(spec.ReserveAddress)
 		suite.Require().NoError(err, chainID)
