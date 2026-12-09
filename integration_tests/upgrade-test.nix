@@ -1,5 +1,7 @@
 # from = "v8" starts the chain on v8.0.1 and upgrades straight to v9.
-{ from ? "v5" }:
+{
+  from ? "v5",
+}:
 let
   pkgs = import ../nix { };
   fetchFlake =
