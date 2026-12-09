@@ -15,8 +15,8 @@ require (
 	github.com/cosmos/cosmos-proto v1.0.0-beta.5
 	github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/gogoproto v1.7.2
-	github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202170310-8448fdfb48cd
-	github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261202170310-8448fdfb48cd
+	github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202224826-e972919f9ff9
+	github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261202224826-e972919f9ff9
 	github.com/golang/protobuf v1.5.4
 	github.com/google/renameio v1.0.0
 	github.com/gorilla/mux v1.8.1
@@ -359,7 +359,10 @@ replace (
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261127015403-a2a4acb99c6f
 	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261127015403-a2a4acb99c6f
 
-	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261202170310-8448fdfb48cd
+	// release/v1.2.x
+	github.com/cosmos/iavl => github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5
+
+	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261202224826-e972919f9ff9
 
 	// v11.2.0 on SDK v0.55, without main's channel v11 store migration and transfer aliasing
 	github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.2.0-sdk-v0.55
