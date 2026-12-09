@@ -359,7 +359,7 @@ replace (
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261127015403-a2a4acb99c6f
 	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261127015403-a2a4acb99c6f
 
-	// release/v1.2.x
+	// release/v1.2.x, fixes fast index reads racing SaveVersion (cosmos/iavl#1172, cosmos/iavl#1174)
 	github.com/cosmos/iavl => github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5
 
 	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261202224826-e972919f9ff9
