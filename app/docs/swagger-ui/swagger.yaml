@@ -24906,7 +24906,7 @@ paths:
               QueryReserveBurnStatusResponse is the response type for the
               Query/ReserveBurnStatus RPC method.
 
-              Every field is empty when the chain has no burn configuration.
+              config is null when the chain has no burn configuration; the other figures are then zero and carry no meaning.
         default:
           description: An unexpected error response.
           schema:
@@ -47106,7 +47106,7 @@ definitions:
       QueryReserveBurnStatusResponse is the response type for the
       Query/ReserveBurnStatus RPC method.
 
-      Every field is empty when the chain has no burn configuration.
+      config is null when the chain has no burn configuration; the other figures are then zero and carry no meaning.
   chainmain.supply.v1.QuerySupplySummaryResponse:
     type: object
     properties:

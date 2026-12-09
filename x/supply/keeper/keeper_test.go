@@ -12,8 +12,6 @@ import (
 	"github.com/crypto-org-chain/chain-main/v8/x/supply/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/supply/types"
 	"github.com/stretchr/testify/suite"
-	"google.golang.org/grpc/codes"
-	grpcstatus "google.golang.org/grpc/status"
 
 	"cosmossdk.io/math"
 
@@ -166,8 +164,10 @@ func (s *KeeperSuite) TestNoConfigIsNoOp() {
 	s.Require().Nil(resp.Headroom)
 	s.Require().True(resp.TotalReserveBurned.IsZero())
 
-	_, err = s.queryClient.ReserveBurnStatus(s.ctx, &types.QueryReserveBurnStatusRequest{})
-	s.Require().Equal(codes.NotFound, grpcstatus.Code(err), err)
+	status, err := s.queryClient.ReserveBurnStatus(s.ctx, &types.QueryReserveBurnStatusRequest{})
+	s.Require().NoError(err)
+	s.Require().Nil(status.Config)
+	s.Require().Empty(status.Schedule)
 }
 
 func (s *KeeperSuite) TestFullScheduleBurnsExactly() {

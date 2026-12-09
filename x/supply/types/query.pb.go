@@ -256,7 +256,7 @@ func (m *QueryReserveBurnStatusRequest) XXX_DiscardUnknown() {
 var xxx_messageInfo_QueryReserveBurnStatusRequest proto.InternalMessageInfo
 
 // QueryReserveBurnStatusResponse is the response type for the Query/ReserveBurnStatus RPC method.
-// Every field is empty when the chain has no burn configuration.
+// config is null when the chain has no burn configuration; the other figures are then zero and carry no meaning.
 type QueryReserveBurnStatusResponse struct {
 	// config is the burn configuration, including prefunded and swept.
 	Config *BurnConfig `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
