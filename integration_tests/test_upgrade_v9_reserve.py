@@ -32,6 +32,7 @@ from .test_upgrade_v9 import (
 from .tieredrewards_helpers import DENOM, claim_rewards
 from .utils import (
     cluster_fixture,
+    create_new_address,
     find_log_event_attrs,
     get_sync_info,
     module_address,
@@ -59,6 +60,7 @@ ESCROW = module_address("reserve_burn")
 BURN_ADDRESS = "cro1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqtcgxmv"
 REWARDS_POOL = module_address("rewards_pool")
 POOL_FUNDING = 10_000_000_000
+DELEGATION = 1_000_000_000_000
 TARGET_RATE = Decimal("0.03")
 BLOCKS_PER_YEAR = 6_311_520
 
@@ -164,14 +166,14 @@ def _committed_height(cluster):
     return cluster.block_height() - 1
 
 
-def _tx(cluster, *args, gas=400000):
+def _tx(cluster, *args, gas=400000, from_=None):
     cli = cluster.cosmos_cli()
     rsp = json.loads(
         cli.raw(
             "tx",
             *args,
             "-y",
-            from_=cluster.address("signer1"),
+            from_=from_ or cluster.address("signer1"),
             home=cli.data_dir,
             node=cli.node_rpc,
             keyring_backend="test",
@@ -289,27 +291,44 @@ def _assert_cap_holds(cluster, upgrade_height, last_height):
         assert int(s["reserve_escrow"]) + burned == escrowed, (h, s)
 
 
+def _bonded(cluster, height):
+    pool = _get(cluster, "/cosmos/staking/v1beta1/pool", height)["pool"]
+    return int(pool["bonded_tokens"])
+
+
+def _base_target(bonded):
+    return int(Decimal(bonded) * TARGET_RATE / BLOCKS_PER_YEAR)
+
+
+def _delegation_rewards(cluster, delegator, validator, height):
+    path = f"/cosmos/distribution/v1beta1/delegators/{delegator}/rewards/{validator}"
+    coins = _get(cluster, path, height)["rewards"]
+    return sum(Decimal(c["amount"]) for c in coins if c["denom"] == DENOM)
+
+
 def _assert_base_rewards_at_target(cluster, start, end):
-    """In blocks without fees the top-up pays exactly bonded × 3% / blocks_per_year,
-    and validators' outstanding rewards grow by exactly the top-ups: nothing mints."""
+    """In blocks without fees the top-up pays exactly bonded × 3% / blocks_per_year
+    out of the rewards pool, and validators' outstanding rewards grow by exactly the
+    top-ups: nothing mints. Returns the top-ups paid and the average stake."""
     params = _get(cluster, "/chainmain/tieredrewards/v1/params")["params"]
     assert Decimal(params["target_base_rewards_rate"]) == TARGET_RATE, params
     assert int(params["blocks_per_year"]) == BLOCKS_PER_YEAR, params
 
     paid, bonded_sum = 0, 0
     for h in range(start + 1, end + 1):
-        bonded = int(
-            _get(cluster, "/cosmos/staking/v1beta1/pool", h - 1)["pool"][
-                "bonded_tokens"
-            ]
-        )
+        # the BeginBlocker of h sees the stake committed at h - 1
+        bonded = _bonded(cluster, h - 1)
         [ev] = _events(cluster, h, REWARDS_EVENT + "EventBaseRewardsTopUp")
         target = int(ev["target"]["amount"])
-        assert target == int(Decimal(bonded) * TARGET_RATE / BLOCKS_PER_YEAR), (h, ev)
+        assert target == _base_target(bonded), (h, bonded, ev)
         assert int(ev["fee_portion"]["amount"]) == 0, (h, ev)
         assert int(ev["top_up"]["amount"]) == target, (h, ev)
         paid += target
         bonded_sum += bonded
+    pool_paid = _balance(cluster, REWARDS_POOL, start) - _balance(
+        cluster, REWARDS_POOL, end
+    )
+    assert pool_paid == paid, (pool_paid, paid)
 
     validators = _get(cluster, "/cosmos/staking/v1beta1/validators")["validators"]
 
@@ -330,6 +349,70 @@ def _assert_base_rewards_at_target(cluster, start, end):
     # yearly rate on the average stake of the window
     rate = grown * BLOCKS_PER_YEAR / bonded_sum
     assert abs(rate - TARGET_RATE) < Decimal("0.000001"), rate
+    return paid, Decimal(bonded_sum) / (end - start)
+
+
+def _assert_top_up_fills_fees_to_target(cluster):
+    """With fees below the target, the top-up pays only the difference, so stakers
+    still get exactly the target."""
+    rsp = cluster.transfer(
+        cluster.address("signer1"),
+        cluster.address("signer2"),
+        f"1{DENOM}",
+        fees=f"100000{DENOM}",
+    )
+    assert rsp["code"] == 0, rsp["raw_log"]
+    h = int(rsp["height"]) + 1
+    wait_for_fn("block after the fee", lambda: _committed_height(cluster) >= h)
+    [ev] = _events(cluster, h, REWARDS_EVENT + "EventBaseRewardsTopUp")
+    target, fee = int(ev["target"]["amount"]), int(ev["fee_portion"]["amount"])
+    assert 0 < fee < target, ev
+    # each part is truncated separately, so the sum can be one basecro short
+    assert target - 1 <= int(ev["top_up"]["amount"]) + fee <= target, ev
+
+
+def _assert_runway(cluster):
+    h = _committed_height(cluster)
+    rsp = _get(cluster, "/chainmain/tieredrewards/v1/rewards_pool_runway", h)
+    pool = _balance(cluster, REWARDS_POOL, h)
+    per_day = int(Decimal(_bonded(cluster, h)) * TARGET_RATE / 365)
+    assert int(rsp["pool_balance"]["amount"]) == pool, rsp
+    assert int(rsp["base_outflow_per_day"]) == per_day, rsp
+    assert int(rsp["base_runway_days"]) == pool // per_day, rsp
+
+
+def _assert_schedule_completed(cluster, upgrade_height):
+    """All 40 burns run, one per period from the upgrade block's time and never
+    early, the escrow ends empty and nothing burns after the last one."""
+    cfg = _burn_status(cluster)["config"]
+    last_seq, period = int(cfg["last_seq"]), int(cfg["period_seconds"])
+    assert int(cfg["first_seq"]) == 1 and last_seq == 40, cfg
+    assert int(cfg["total_to_burn"]) == RESERVE_TOTAL, cfg
+    assert int(cfg["amount_per_burn"]) * last_seq == RESERVE_TOTAL, cfg
+
+    records = _wait_for_burns(cluster, last_seq)
+    _assert_burned(cluster, records, [RESERVE_PER_BURN] * last_seq)
+    upgrade_time = int(records[0]["block_time"])
+    assert int(records[0]["height"]) == upgrade_height
+    for r in records:
+        scheduled = int(r["scheduled_time"])
+        assert scheduled == upgrade_time + (int(r["seq"]) - 1) * period, r
+        assert 0 <= int(r["block_time"]) - scheduled < period, r
+
+    status = _burn_status(cluster)
+    assert int(status["total_burned"]) == RESERVE_TOTAL, status
+    assert int(status["escrow"]) == 0 and int(status["remaining"]) == 0, status
+    assert int(status["next_seq"]) == last_seq + 1, status
+    assert {s["status"] for s in status["schedule"]} == {"BURN_SLOT_STATUS_DONE"}
+    assert _balance(cluster, ESCROW) == 0
+
+    after_last = int(records[-1]["scheduled_time"]) + 2 * period
+    wait_for_fn(
+        "two periods after the last burn",
+        lambda: _block_time(cluster).timestamp() >= after_last,
+    )
+    assert len(_burn_records(cluster)) == last_seq
+    assert int(_burn_status(cluster)["total_burned"]) == RESERVE_TOTAL
 
 
 def _quiet_window(cluster, blocks=10):
@@ -346,9 +429,13 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     - the reserve is a periodic vesting account with 21 of 60 tranches vested;
     - FinOps prefunds total − locked to the escrow address with a plain send;
     - the rewards pool is funded and a tier position is open.
-    After v9 the escrow holds exactly the total, the reserve keeps its vested coins,
-    burns run from the upgrade block on, the cap holds every block, base rewards pay
-    3% and the pre-upgrade position still claims and exits.
+    After v9:
+    - the escrow holds exactly the total and the reserve keeps its vested coins;
+    - all 40 burns run, one per period from the upgrade block, and the cap holds in
+      every block;
+    - base rewards pay 3% of the stake out of the rewards pool, fees included, and a
+      plain delegator earns 3% and withdraws it;
+    - the pre-upgrade tier position still claims its bonus, exits and withdraws.
     """
     cluster = v8_cluster
     _run_v8(cluster)
@@ -356,6 +443,17 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     _prefund(cluster, PREFUND)
     _send(cluster, REWARDS_POOL, POOL_FUNDING)
     tier_ctx = setup_pre_v9_tier_positions(cluster)
+    validator = cluster.address("validator", i=0, bech="val")
+    delegator = create_new_address(cluster, "plain-delegator")
+    _send(cluster, delegator, DELEGATION + 1_000_000_000)
+    _tx(
+        cluster,
+        "staking",
+        "delegate",
+        validator,
+        f"{DELEGATION}{DENOM}",
+        from_=delegator,
+    )
     assert _account(cluster, module_address("mint")) is not None
 
     height = _upgrade_to_v9(cluster)
@@ -384,7 +482,20 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     _assert_cap_holds(cluster, height, _committed_height(cluster))
 
     start, end = _quiet_window(cluster)
-    _assert_base_rewards_at_target(cluster, start, end)
+    paid, bonded = _assert_base_rewards_at_target(cluster, start, end)
+    # validator 0 charges no commission, so its delegators earn the full 3%
+    earned = _delegation_rewards(
+        cluster, delegator, validator, end
+    ) - _delegation_rewards(cluster, delegator, validator, start)
+    assert abs(earned / (paid * DELEGATION / bonded) - 1) < Decimal("0.0001"), earned
+    rate = earned * BLOCKS_PER_YEAR / (DELEGATION * (end - start))
+    assert abs(rate - TARGET_RATE) < Decimal("0.00001"), rate
+    rsp = _tx(cluster, "distribution", "withdraw-rewards", validator, from_=delegator)
+    withdrawn = find_log_event_attrs(rsp["events"], "withdraw_rewards")
+    assert int(withdrawn["amount"].removesuffix(DENOM)) >= int(earned), withdrawn
+
+    _assert_top_up_fills_fees_to_target(cluster)
+    _assert_runway(cluster)
 
     rsp = claim_rewards(cluster, tier_ctx["owner"], tier_ctx["held"])
     assert rsp["code"] == 0, rsp["raw_log"]
@@ -394,8 +505,7 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     assert bonus and int(_parse(bonus["rewards"])[0]["amount"]) > 0, rsp["events"]
     assert_v9_pre_upgrade_positions_lifecycle(cluster, tier_ctx)
 
-    # the chain kept burning through the position lifecycle without hitting the cap
-    _wait_for_burns(cluster, int(_burn_status(cluster)["next_seq"]))
+    _assert_schedule_completed(cluster, height)
     _assert_cap_holds(cluster, height, _committed_height(cluster))
 
 
