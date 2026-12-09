@@ -434,6 +434,14 @@ func (suite *AppTestSuite) TestTransferOverMLDSACounterparty() {
 			)
 			suite.Require().True(found)
 			suite.Require().Equal(valSet.Hash(), []byte(consState.(*ibctm.ConsensusState).NextValidatorsHash))
+
+			// A timeout on a revision the counterparty has not reached would keep the escrow locked until it does (cosmos/ibc-go#9033).
+			unreachableTimeout := clienttypes.NewHeight(path.EndpointA.GetClientLatestHeight().GetRevisionNumber()+1, 1)
+			_, err := chain.SendMsgs(transfertypes.NewMsgTransfer(
+				path.EndpointA.ChannelConfig.PortID, path.EndpointA.ChannelID, ibctesting.TestCoin, user.String(), counterpartyUser.String(), unreachableTimeout, 0, "",
+			))
+			suite.Require().ErrorContains(err, "cannot exceed the counterparty client's current revision number")
+			suite.Require().Equal(beforeTimeout, balance(user, ibctesting.TestCoin.Denom))
 		})
 	}
 }
