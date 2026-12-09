@@ -177,11 +177,15 @@ def main():
         escrow_type = escrow["@type"]
     except urllib.error.HTTPError as e:
         escrow_type = f"none ({e.code})"
-    check(
-        escrow_type in ("/cosmos.auth.v1beta1.BaseAccount",)
-        or escrow_type.startswith("none"),
-        f"reserve_burn address account is {escrow_type}",
-    )
+    msg = f"reserve_burn address account is {escrow_type}"
+    if escrow_type == "/cosmos.auth.v1beta1.BaseAccount" or escrow_type.startswith(
+        "none"
+    ):
+        check(True, msg)
+    else:
+        # Anyone can create e.g. a vesting account here and it cannot be undone;
+        # the handler converts any account type into the module account.
+        warn(f"{msg}; the upgrade converts it into the reserve_burn module account")
 
     # the burn address is the only one subtracted from effective supply
     burned = get(base, "/chainmain/inflation/v1/params")["params"]["burned_addresses"]
