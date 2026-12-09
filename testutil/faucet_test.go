@@ -16,6 +16,9 @@ import (
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
+// TestFaucetFunding checks the guarantees unit tests rely on now that the bond denom cannot
+// be minted (ADR 008): bond-denom funding moves coins out of the faucet's genesis balance
+// without changing bank supply, and other denoms are still minted.
 func TestFaucetFunding(t *testing.T) {
 	const otherDenom = "ibc/test"
 	bond := func(amt int64) sdk.Coin { return sdk.NewInt64Coin(sdk.DefaultBondDenom, amt) }

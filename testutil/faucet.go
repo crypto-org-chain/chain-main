@@ -11,10 +11,14 @@ import (
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 )
 
+// The faucet funds accounts in unit tests. Since v9 (ADR 008) x/mint is removed and the
+// bank keeper rejects every mint of the bond denom, so the SDK's banktestutil.FundAccount,
+// which mints through the mint module, no longer works. Test genesis instead gives a
+// keyless faucet account a bond-denom balance, and funding is a plain send from it: bank
+// supply stays fixed, which tests of the supply cap and reserve burn rely on.
 const (
 	faucetName = "test-faucet"
-	// voucherMinter mints test coins of other denoms. It must not be the mint module, which
-	// is going away, and nothing may mint the bond denom.
+	// voucherMinter mints test coins of other denoms; x/mint no longer exists.
 	voucherMinter = ibctransfertypes.ModuleName
 )
 
