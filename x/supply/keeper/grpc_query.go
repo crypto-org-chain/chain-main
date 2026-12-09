@@ -26,11 +26,7 @@ func (k Keeper) ReserveBurnStatus(ctx context.Context, _ *types.QueryReserveBurn
 		return nil, err
 	}
 	if !found {
-		zero := math.ZeroInt()
-		return &types.QueryReserveBurnStatusResponse{
-			TotalEscrowed: zero, TotalBurned: zero, Escrow: zero, Remaining: zero,
-			FundingShortfall: zero, NextDueAmount: zero,
-		}, nil
+		return nil, status.Error(codes.NotFound, "no reserve burn configuration on this chain")
 	}
 	bondDenom, err := k.stakingKeeper.BondDenom(ctx)
 	if err != nil {
