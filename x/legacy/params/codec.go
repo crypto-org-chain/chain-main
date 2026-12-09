@@ -1,9 +1,10 @@
 // Package params preserves decoding of historical x/params governance content.
 //
-// Cosmos SDK v0.55 removed x/params, including the ParameterChangeProposal
-// interface registration. Proposals submitted before the removal still store
-// that content, so without the registration governance queries and genesis
-// export fail to decode them.
+// chain-main dropped the SDK x/params module in v7.0.0 (#1203), which removed
+// the ParameterChangeProposal interface registration along with it. Proposals
+// stored before that still carry the content, so since v7.0.0 governance
+// queries and genesis export fail to decode them. SDK v0.55 no longer ships
+// the module at all, so the type is frozen here.
 //
 // params.pb.go is the frozen SDK v0.53 generated code for
 // cosmos/params/v1beta1/params.proto with only the Go package renamed. The
