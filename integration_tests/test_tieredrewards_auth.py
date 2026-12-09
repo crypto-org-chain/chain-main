@@ -29,6 +29,7 @@ from .utils import (
     approve_proposal,
     cluster_fixture,
     find_log_event_attrs,
+    pay_fee,
     query_command,
     submit_gov_proposal,
     wait_for_block_time,
@@ -211,6 +212,7 @@ def test_update_tier_apy_claims_rewards(cluster):
     )
     assert tier3_pos is not None
 
+    pay_fee(cluster, cluster.address("launch"))
     balance_before = cluster.balance(owner, DENOM)
     pool_before = pool_balance(cluster)
     new_apy = "0.030000000000000000"

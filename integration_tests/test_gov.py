@@ -11,9 +11,9 @@ from .utils import (
     get_default_expedited_params,
     get_proposal_id,
     module_address,
+    pay_fee,
     wait_for_block,
     wait_for_block_time,
-    wait_for_new_blocks,
 )
 
 pytestmark = pytest.mark.gov
@@ -111,13 +111,7 @@ def test_community_pool_spend_proposal(cluster, tmp_path):
     - pass it
     """
     wait_for_block(cluster, 3)
-    # Without x/mint, only the community tax on fees funds the pool.
-    community_addr = cluster.address("community")
-    rsp = cluster.transfer(
-        community_addr, community_addr, "1basecro", fees="100000000basecro"
-    )
-    assert rsp["code"] == 0, rsp["raw_log"]
-    wait_for_new_blocks(cluster, 2)
+    pay_fee(cluster, cluster.address("community"))
     amount = int(cluster.distribution_community())
     assert amount > 0, "need positive pool to proceed this test"
     recipient = cluster.address("community")

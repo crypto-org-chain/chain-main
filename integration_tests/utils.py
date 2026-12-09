@@ -141,6 +141,16 @@ def wait_for_new_blocks(cli, n, sleep=0.5):
             break
 
 
+def pay_fee(cli, payer, fee="100000000basecro"):
+    """
+    pay a transaction fee and wait for distribution to allocate it: since v9
+    nothing mints, so fees are what pays delegators and the community pool
+    """
+    rsp = cli.transfer(payer, payer, "1basecro", fees=fee)
+    assert rsp["code"] == 0, rsp["raw_log"]
+    wait_for_new_blocks(cli, 2)
+
+
 def wait_for_block_time(cli, t, timeout=120):
     print("wait for block time", t)
     deadline = time.perf_counter() + timeout
