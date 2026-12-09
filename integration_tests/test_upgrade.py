@@ -229,9 +229,10 @@ def upgrade(cluster, plan_name, title=None, summary=None):
     return target_height
 
 
-def init_cosmovisor(data):
+def init_cosmovisor(data, start="v5"):
     """
-    build and setup cosmovisor directory structure in devnet's data directory
+    build and setup cosmovisor directory structure in devnet's data directory;
+    the genesis binary is the `start` release of upgrade-test.nix
     """
     cosmovisor = data / "cosmovisor"
     cosmovisor.mkdir()
@@ -239,6 +240,9 @@ def init_cosmovisor(data):
         [
             "nix-build",
             Path(__file__).parent / "upgrade-test.nix",
+            "--argstr",
+            "from",
+            start,
             "-o",
             cosmovisor / "upgrades",
         ],

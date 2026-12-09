@@ -291,6 +291,9 @@ nix-integration-test-solomachine: check-network
 nix-integration-test-upgrade: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m upgrade"
 
+nix-integration-test-upgrade-reserve: check-network
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m upgrade_reserve"
+
 nix-integration-test-ledger: check-network 
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m ledger"
 

@@ -1,3 +1,5 @@
+# from = "v8" starts the chain on v8.0.1 and upgrades straight to v9.
+{ from ? "v5" }:
 let
   pkgs = import ../nix { };
   fetchFlake =
@@ -25,25 +27,39 @@ let
   current = pkgs.callPackage ../. { };
 in
 
-pkgs.linkFarm "upgrade-test-package" [
-  {
-    name = "genesis";
-    path = v5;
-  }
-  {
-    name = "v6.0.0";
-    path = v6_0_4;
-  }
-  {
-    name = "v7";
-    path = v7_2;
-  }
-  {
-    name = "v8";
-    path = v8_0_1;
-  }
-  {
-    name = "v9";
-    path = current;
-  }
-]
+pkgs.linkFarm "upgrade-test-package" (
+  if from == "v8" then
+    [
+      {
+        name = "genesis";
+        path = v8_0_1;
+      }
+      {
+        name = "v9";
+        path = current;
+      }
+    ]
+  else
+    [
+      {
+        name = "genesis";
+        path = v5;
+      }
+      {
+        name = "v6.0.0";
+        path = v6_0_4;
+      }
+      {
+        name = "v7";
+        path = v7_2;
+      }
+      {
+        name = "v8";
+        path = v8_0_1;
+      }
+      {
+        name = "v9";
+        path = current;
+      }
+    ]
+)
