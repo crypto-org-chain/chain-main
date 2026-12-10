@@ -52,11 +52,11 @@ V9_DELETED_STORES = {
     "mint",
     "inflation",
 }
-# chaintest values of app.ReserveBurnSpecs: 40 burns of 100 CRO, one every 10s.
+# chaintest values of app.ReserveBurnSpecs: 40 burns of 100 CRO, one every 2s.
 RESERVE_ADDRESS = "cro1jgt29q28ehyc6p0fd5wqhwswfxv59lhppz3v65"
 RESERVE_TOTAL = 400_000_000_000
 RESERVE_PER_BURN = 10_000_000_000
-RESERVE_PERIOD = 10
+RESERVE_PERIOD = 2
 # The reserve locks 39 tranches; the 40th is prefunded, as on mainnet.
 RESERVE_LOCKED_TRANCHES = 39
 BURN_ADDRESS = "cro1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqtcgxmv"
@@ -589,10 +589,11 @@ def _rest_at(cluster, path, height):
     return rsp.json()
 
 
-def assert_supply_after_burns(cluster, records):
+def assert_supply_after_burns(cluster, records, first_height=None):
     """At the height of each burn, the supply queries agree with bank and with the
     burn record, and bank supply fell by exactly what that block burned. `records`
-    must start at the first burn."""
+    must start at the first burn. On a chain restarted from an export, first_height
+    is its initial height: earlier burns only count towards the totals."""
     escrow = module_address("reserve_burn")
 
     def bank_supply(h):
@@ -610,9 +611,12 @@ def assert_supply_after_burns(cluster, records):
     for h, burns in sorted(by_height.items()):
         burned = sum(int(r["burned_amount"]) for r in burns)
         cumulative += burned
+        if first_height is not None and h < first_height:
+            continue
         last = burns[-1]
         total = bank_supply(h)
-        assert bank_supply(h - 1) - total == burned, (h, burns)
+        if h != first_height:
+            assert bank_supply(h - 1) - total == burned, (h, burns)
 
         s = _rest_at(cluster, "/chainmain/supply/v1/summary", h)
         burn_balance = bank_balance(BURN_ADDRESS, h)
@@ -636,7 +640,7 @@ def assert_supply_after_burns(cluster, records):
 
 def assert_v9_reserve_burn(cluster, ctx):
     """After v9: the escrow holds the full 4,000 CRO less what has burned, burns
-    run every 10s, the cap follows them and nothing can reach the escrow."""
+    run every 2s, the cap follows them and nothing can reach the escrow."""
     cli = _cli(cluster)
     status = _supply_query(cli, "reserve-burn")
     cfg = status["config"]

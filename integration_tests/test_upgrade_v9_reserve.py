@@ -3,13 +3,13 @@ v8 → v9 upgrades of a chain shaped like mainnet before the Strategic Reserve b
 (ADR 008), and the failure cases the upgrade must survive without halting.
 
 The chaintest entry of app.ReserveBurnSpecs is mainnet's scaled by 8e-8: 40 burns of
-100 CRO (mainnet 1.25B CRO), one every 10s instead of every month, from a reserve that
+100 CRO (mainnet 1.25B CRO), one every 2s instead of every month, from a reserve that
 vests 5,600 CRO (mainnet 70B) in 60 tranches with the remainder in the last one, as the
 v5 handler split it.
 """
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -37,8 +37,10 @@ from .utils import (
     find_log_event_attrs,
     get_sync_info,
     module_address,
+    wait_for_block,
     wait_for_fn,
     wait_for_new_blocks,
+    wait_for_port,
 )
 
 pytestmark = pytest.mark.upgrade_reserve
@@ -98,10 +100,10 @@ def _upgrade_to_v9(cluster):
     return upgrade(cluster, "v9", summary="v9 zero minting and reserve burn")
 
 
-def _get(cluster, path, height=None):
+def _get(cluster, path, height=None, node=0):
     headers = {"x-cosmos-block-height": str(height)} if height else {}
     rsp = requests.get(
-        f"http://127.0.0.1:{api_port(cluster.base_port(0))}{path}",
+        f"http://127.0.0.1:{api_port(cluster.base_port(node))}{path}",
         headers=headers,
         timeout=10,
     )
@@ -152,6 +154,11 @@ def _events(cluster, height, ev_type):
         for ev in res.get("finalize_block_events") or []
         if ev["type"] == ev_type
     ]
+
+
+def _block_unix(cluster, height):
+    block = _get(cluster, f"/cosmos/base/tendermint/v1beta1/blocks/{height}")
+    return int(isoparse(block["block"]["header"]["time"]).timestamp())
 
 
 def _block_time(cluster):
@@ -261,9 +268,13 @@ def _assert_burned(cluster, records, amounts):
     assert [int(r["burned_amount"]) for r in records] == amounts, records
     for r in records:
         burned = int(r["burned_amount"])
-        shortfalls = _events(
-            cluster, int(r["height"]), SUPPLY_EVENT + "EventReserveBurnShortfall"
-        )
+        shortfalls = [
+            ev
+            for ev in _events(
+                cluster, int(r["height"]), SUPPLY_EVENT + "EventReserveBurnShortfall"
+            )
+            if int(ev["seq"]) == int(r["seq"])
+        ]
         if burned == RESERVE_PER_BURN:
             assert not shortfalls, (r, shortfalls)
         else:
@@ -381,8 +392,8 @@ def _assert_runway(cluster):
 
 def _assert_schedule(cluster, upgrade_height):
     """The schedule spreads the total over 40 burns, one per period from the upgrade
-    block's time, and the burns run so far were neither early nor a period late.
-    Running all 40 to the end is left to app.TestV9MainnetReserveBurnSchedule."""
+    block's time, each burn ran in the first block that reached its due time, and
+    every slot is done."""
     status = _burn_status(cluster)
     cfg = status["config"]
     last_seq, period = int(cfg["last_seq"]), int(cfg["period_seconds"])
@@ -397,17 +408,17 @@ def _assert_schedule(cluster, upgrade_height):
     for r in records:
         scheduled = int(r["scheduled_time"])
         assert scheduled == upgrade_time + (int(r["seq"]) - 1) * period, r
-        assert 0 <= int(r["block_time"]) - scheduled < period, r
+        # each burn runs in the first block whose time reaches its due time
+        h = int(r["height"])
+        assert _block_unix(cluster, h - 1) < scheduled <= int(r["block_time"]), r
 
     slots = status["schedule"]
     assert [int(s["seq"]) for s in slots] == list(range(1, last_seq + 1)), slots
     for s in slots:
         assert int(s["due_time"]) == upgrade_time + (int(s["seq"]) - 1) * period, s
-    done = int(status["next_seq"]) - 1
-    assert [s["status"] == "BURN_SLOT_STATUS_DONE" for s in slots] == [
-        seq <= done for seq in range(1, last_seq + 1)
-    ], slots
-    assert int(status["remaining"]) == RESERVE_TOTAL - done * RESERVE_PER_BURN
+        assert s["status"] == "BURN_SLOT_STATUS_DONE", s
+    assert int(status["next_seq"]) == last_seq + 1, status
+    assert int(status["remaining"]) == 0, status
 
 
 def _quiet_window(cluster, blocks=10):
@@ -426,8 +437,8 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     - the rewards pool is funded and a tier position is open.
     After v9:
     - the escrow holds exactly the total and the reserve keeps its vested coins;
-    - the 40 burns are scheduled one per period from the upgrade block, the first
-      ones run on time, and the cap holds in every block;
+    - the 40 burns are scheduled one per period from the upgrade block, all run on
+      time, and the cap holds in every block;
     - base rewards pay 3% of the stake out of the rewards pool, fees included, and a
       plain delegator earns 3% and withdraws it;
     - the pre-upgrade tier position still claims its bonus, exits and withdraws.
@@ -499,8 +510,167 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     assert bonus and int(_parse(bonus["rewards"])[0]["amount"]) > 0, rsp["events"]
     assert_v9_pre_upgrade_positions_lifecycle(cluster, tier_ctx)
 
+    _wait_for_burns(cluster, 40)
     _assert_schedule(cluster, height)
     _assert_cap_holds(cluster, height, _committed_height(cluster))
+
+
+def _export_and_restart(cluster, tmp_path):
+    """Stop the nodes, export node0's state and restart every node from it with an
+    empty data dir. Returns the exported genesis."""
+    cluster.supervisor.stopAllProcesses()
+    exported = tmp_path / "exported-genesis.json"
+    cli = cluster.cosmos_cli(0)
+    cli.raw("export", home=cli.data_dir, output_document=str(exported))
+    genesis = json.loads(exported.read_text())
+    start = datetime.now(timezone.utc) + timedelta(seconds=5)
+    genesis["genesis_time"] = start.isoformat().replace("+00:00", "Z")
+    for i in range(cluster.nodes_len()):
+        (cluster.home(i) / "config/genesis.json").write_text(json.dumps(genesis))
+        cli = cluster.cosmos_cli(i)
+        cli.raw("comet", "unsafe-reset-all", home=cli.data_dir)
+    cluster.supervisor.startAllProcesses()
+    wait_for_port(rpc_port(cluster.base_port(0)))
+    wait_for_port(api_port(cluster.base_port(0)))
+    wait_for_new_blocks(cluster, 1)
+    return genesis
+
+
+def test_v9_reserve_burn_survives_export(v8_cluster, tmp_path):
+    """
+    Export mid-schedule after v9 and restart every node from the exported genesis:
+    - supply InitGenesis runs after bank and accepts escrow + total_burned ==
+      prefunded + swept;
+    - the burn configuration and records come back unchanged, the reserve stays a
+      BaseAccount and the escrow a module account;
+    - the remaining burns run on the original schedule and the cap still holds.
+    """
+    cluster = v8_cluster
+    _create_mainnet_like_reserve(cluster, tmp_path)
+    _prefund(cluster, PREFUND)
+    _upgrade_to_v9(cluster)
+    _wait_for_burns(cluster, 3)
+    before = _burn_status(cluster)
+    anchor = _get(cluster, "/chainmain/supply/v1/summary")["max_supply_anchor"]
+
+    genesis = _export_and_restart(cluster, tmp_path)
+
+    exported = genesis["app_state"]["supply"]
+    next_seq = int(exported["next_burn_seq"])
+    last_seq = int(before["config"]["last_seq"])
+    assert 3 < next_seq <= last_seq, "the export must land mid-schedule"
+    burned = (next_seq - 1) * RESERVE_PER_BURN
+    assert int(exported["total_burned"]) == burned, exported
+    assert exported["burn_config"] == before["config"], exported
+    [escrow] = [
+        b for b in genesis["app_state"]["bank"]["balances"] if b["address"] == ESCROW
+    ]
+    assert escrow["coins"] == [
+        {"denom": DENOM, "amount": str(RESERVE_TOTAL - burned)}
+    ], escrow
+
+    first_height = int(genesis["initial_height"])
+    assert cluster.block_height() >= first_height
+    status = _burn_status(cluster)
+    assert status["config"] == before["config"], status
+    records = _burn_records(cluster)
+    assert records[: next_seq - 1] == exported["burn_records"]
+    reserve = _account(cluster, RESERVE_ADDRESS)
+    assert reserve["@type"] == "/cosmos.auth.v1beta1.BaseAccount", reserve
+    assert _balance(cluster, RESERVE_ADDRESS) == VESTED
+    _assert_escrow_is_module_account(cluster)
+
+    records = _wait_for_burns(cluster, next_seq + 1)
+    resumed = records[next_seq - 1 :]
+    assert [int(r["seq"]) for r in resumed] == [next_seq, next_seq + 1], resumed
+    assert all(int(r["height"]) >= first_height for r in resumed), resumed
+    assert all(int(r["burned_amount"]) == RESERVE_PER_BURN for r in resumed), resumed
+    period = int(status["config"]["period_seconds"])
+    start = int(records[0]["block_time"])
+    for r in records:
+        scheduled = int(r["scheduled_time"])
+        assert scheduled == start + (int(r["seq"]) - 1) * period, r
+        assert int(r["block_time"]) >= scheduled, r
+    assert_supply_after_burns(cluster, records, first_height=first_height)
+
+    h = _committed_height(cluster)
+    s = _get(cluster, "/chainmain/supply/v1/summary", h)
+    assert s["max_supply_anchor"] == anchor, s
+    total_burned = int(s["total_reserve_burned"])
+    assert int(s["max_supply"]) == int(anchor) - total_burned, s
+    assert int(s["effective_supply"]) == int(s["max_supply"]), s
+    assert int(s["reserve_escrow"]) + total_burned == RESERVE_TOTAL, s
+
+
+def test_v9_reserve_burn_state_syncs(v8_cluster, tmp_path):
+    """
+    A new node state-syncs from a snapshot taken after v9, so the burn state reaches
+    it only through snapshot restore:
+    - its burn status, records, supply summary and reserve and escrow accounts match
+      node0 at the same heights;
+    - it applies the next burns itself and stays in step with node0.
+    """
+    cluster = v8_cluster
+    _create_mainnet_like_reserve(cluster, tmp_path)
+    _prefund(cluster, PREFUND)
+    height = _upgrade_to_v9(cluster)
+    # snapshots are taken every 5 blocks; the newest one must be after the upgrade
+    wait_for_block(cluster, height + 6)
+
+    i = cluster.create_node(moniker="statesync", statesync=True)
+    cluster.supervisor.startProcess(f"{cluster.chain_id}-node{i}")
+    wait_for_port(rpc_port(cluster.base_port(i)))
+    wait_for_port(api_port(cluster.base_port(i)))
+
+    def synced_info():
+        return get_sync_info(cluster.cosmos_cli(i).status())
+
+    def caught_up():
+        try:
+            info = synced_info()
+        except Exception:  # the node refuses connections while it restores
+            return False
+        latest = int(info["latest_block_height"])
+        return not info["catching_up"] and latest >= _committed_height(cluster)
+
+    wait_for_fn("state sync", caught_up, timeout=180)
+    restored = int(synced_info()["earliest_block_height"])
+    assert restored > height, "the node must restore a post-upgrade snapshot"
+    status = _get(cluster, "/chainmain/supply/v1/reserve_burn", node=i)
+    next_seq = int(status["next_seq"])
+    last_seq = int(status["config"]["last_seq"])
+    assert next_seq + 2 <= last_seq, "burns must remain after the sync"
+
+    def assert_same(h):
+        for path in (
+            "/chainmain/supply/v1/reserve_burn",
+            "/chainmain/supply/v1/summary",
+            f"/cosmos/auth/v1beta1/accounts/{RESERVE_ADDRESS}",
+            f"/cosmos/auth/v1beta1/accounts/{ESCROW}",
+            f"/cosmos/bank/v1beta1/balances/{RESERVE_ADDRESS}",
+        ):
+            assert _get(cluster, path, h, node=i) == _get(cluster, path, h), (h, path)
+
+    assert_same(restored + 1)
+    reserve = _get(cluster, f"/cosmos/auth/v1beta1/accounts/{RESERVE_ADDRESS}", node=i)
+    assert reserve["account"]["@type"] == "/cosmos.auth.v1beta1.BaseAccount", reserve
+
+    _wait_for_burns(cluster, next_seq + 1)
+    wait_for_fn(
+        "the synced node to apply two more burns",
+        lambda: int(
+            _get(cluster, "/chainmain/supply/v1/reserve_burn", node=i)["next_seq"]
+        )
+        > next_seq + 1,
+        timeout=RESERVE_PERIOD * 2 + 60,
+    )
+    path = "/chainmain/supply/v1/reserve_burn/records"
+    records = _get(cluster, path, node=i)["records"]
+    assert records[: next_seq + 1] == _burn_records(cluster)[: next_seq + 1]
+    for r in records[next_seq - 1 : next_seq + 1]:
+        assert int(r["height"]) > restored, r
+        assert int(r["burned_amount"]) == RESERVE_PER_BURN, r
+        assert_same(int(r["height"]))
 
 
 def test_v9_reserve_not_vesting_and_rewards_pool_empty(v8_cluster):
@@ -534,10 +704,11 @@ def test_v9_reserve_not_vesting_and_rewards_pool_empty(v8_cluster):
         [RESERVE_PER_BURN] * full + [PREFUND - full * RESERVE_PER_BURN, 0],
     )
     assert _balance(cluster, ESCROW) == 0
+    wait_for_block(cluster, height + 6)
     last = _committed_height(cluster)
     _assert_cap_holds(cluster, height, last)
 
-    for h in range(last - 4, last + 1):
+    for h in range(height + 1, last + 1):
         [ev] = _events(cluster, h, REWARDS_EVENT + "EventBaseRewardsShortfall")
         assert int(ev["target"]["amount"]) > 0, (h, ev)
         assert int(ev["paid"]["amount"]) == 0, (h, ev)

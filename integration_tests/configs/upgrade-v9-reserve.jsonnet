@@ -1,7 +1,7 @@
 local default = import 'default.jsonnet';
 
 // Starts on the v8 binary (upgrade-test.nix with from = "v8") under the chaintest
-// chain-id, whose ReserveBurnSpecs entry burns 40 × 100 CRO, one every 10s.
+// chain-id, whose ReserveBurnSpecs entry burns 40 × 100 CRO, one every 2s.
 default {
   chaintest+: {
     local memiavl = super.validators[0]['app-config'].memiavl,

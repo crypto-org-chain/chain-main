@@ -55,7 +55,7 @@ func ReserveBurnSpecs() map[string]ReserveBurnSpec {
 			AmountPerBurn:  math.NewInt(10_000_000_000),
 			FirstSeq:       1,
 			LastSeq:        40,
-			PeriodSeconds:  10,
+			PeriodSeconds:  2,
 		},
 	}
 }
