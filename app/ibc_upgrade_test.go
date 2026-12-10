@@ -20,6 +20,7 @@ func (suite *AppTestSuite) TestV9UpgradeMigratesIBCChannels() {
 	testCases := []struct {
 		name     string
 		malleate func(ctx sdk.Context, chainApp *app.ChainApp, endpoint *ibctesting.Endpoint)
+		expErr   string
 	}{
 		{
 			name: "v10 channel layout is migrated",
@@ -35,9 +36,9 @@ func (suite *AppTestSuite) TestV9UpgradeMigratesIBCChannels() {
 			},
 		},
 		{
-			// Rerunning the migration here would reset the send sequence to 0.
-			name:     "v11 channel layout is kept",
+			name:     "channel without a v1 send sequence fails the upgrade",
 			malleate: func(sdk.Context, *app.ChainApp, *ibctesting.Endpoint) {},
+			expErr:   "has no v1 next send sequence",
 		},
 	}
 
@@ -50,11 +51,20 @@ func (suite *AppTestSuite) TestV9UpgradeMigratesIBCChannels() {
 
 			ctx := endpoint.Chain.GetContext()
 			tc.malleate(ctx, chainApp, endpoint)
-			suite.Require().NoError(chainApp.UpgradeKeeper.ApplyUpgrade(ctx, upgradetypes.Plan{Name: app.UpgradeV9PlanName, Height: ctx.BlockHeight()}))
+			err := chainApp.UpgradeKeeper.ApplyUpgrade(ctx, upgradetypes.Plan{Name: app.UpgradeV9PlanName, Height: ctx.BlockHeight()})
 
 			seq, ok := chainApp.IBCKeeper.ChannelKeeperV2.GetNextSequenceSend(ctx, endpoint.ChannelID)
 			suite.Require().True(ok)
 			suite.Require().Equal(uint64(2), seq)
+			if tc.expErr != "" {
+				suite.Require().ErrorContains(err, tc.expErr)
+				return
+			}
+			suite.Require().NoError(err)
+			store := runtime.NewKVStoreService(chainApp.GetKey(ibcexported.StoreKey)).OpenKVStore(ctx)
+			v1Seq, err := store.Get(channelmigrationsv11.NextSequenceSendV1Key(endpoint.ChannelConfig.PortID, endpoint.ChannelID))
+			suite.Require().NoError(err)
+			suite.Require().Nil(v1Seq)
 			clientID, ok := chainApp.IBCKeeper.ChannelKeeperV2.GetClientForAlias(ctx, endpoint.ChannelID)
 			suite.Require().True(ok)
 			suite.Require().Equal(endpoint.ClientID, clientID)

@@ -61,23 +61,21 @@ func (app *ChainApp) RegisterUpgradeHandlers(cdc codec.BinaryCodec) {
 }
 
 // ibc-go v11.2.1 keys NextSequenceSend by channel ID and aliases v1 channels for IBC v2, which v10 state lacks.
-// The migration is skipped once no channel has a v1 key, since rerunning it would reset every send sequence to 0.
+// MigrateStore stores 0 for a channel without a v1 key, so the upgrade fails rather than reset a send sequence.
 func (app *ChainApp) migrateIBCChannelsV11(ctx sdk.Context) error {
 	storeService := runtime.NewKVStoreService(app.keys[ibcexported.StoreKey])
 	store := storeService.OpenKVStore(ctx)
-	var hasV1Key bool
-	var iterErr error
+	var err error
 	app.IBCKeeper.ChannelKeeper.IterateChannels(ctx, func(ic channeltypes.IdentifiedChannel) bool {
-		bz, err := store.Get(channelmigrationsv11.NextSequenceSendV1Key(ic.PortId, ic.ChannelId))
-		if err != nil {
-			iterErr = err
-			return true
+		var bz []byte
+		bz, err = store.Get(channelmigrationsv11.NextSequenceSendV1Key(ic.PortId, ic.ChannelId))
+		if err == nil && len(bz) == 0 {
+			err = fmt.Errorf("channel %s/%s has no v1 next send sequence", ic.PortId, ic.ChannelId)
 		}
-		hasV1Key = len(bz) > 0
-		return hasV1Key
+		return err != nil
 	})
-	if iterErr != nil || !hasV1Key {
-		return iterErr
+	if err != nil {
+		return err
 	}
 	ctx.Logger().Info("v9: migrating ibc channels to v11 store layout")
 	return channelmigrationsv11.MigrateStore(ctx, storeService, app.appCodec, app.IBCKeeper)

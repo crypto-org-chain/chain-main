@@ -11,7 +11,6 @@
 
 ### Bugfixes
 
-- [#1337](https://github.com/crypto-org-chain/chain-main/pull/1337) chore(deps): pin ibc-go to v11.2.1-rc.2-cronos
 - [#1330](https://github.com/crypto-org-chain/chain-main/pull/1330) fix(app)!: register the historical `ParameterChangeProposal` content type so proposals stored before the `x/params` module removal decode again. A transaction carrying that content now decodes and is rejected when the governance message is handled instead of by the tx decoder, so it pays a fee and bumps the account sequence.
 - [#1324](https://github.com/crypto-org-chain/chain-main/pull/1324) fix: bound memory of tx search by event queries.
 - [#1325](https://github.com/crypto-org-chain/chain-main/pull/1325) fix(ci): convert integration test coverage with the Go toolchain that built the test binary.
@@ -26,6 +25,7 @@
 
 - [#1298](https://github.com/crypto-org-chain/chain-main/pull/1298) disable ICS-721
 - [#1310](https://github.com/crypto-org-chain/chain-main/pull/1310) chore(integration_tests): build upgrade-test binaries from source via flakes.
+- [#1337](https://github.com/crypto-org-chain/chain-main/pull/1337) chore(deps): pin ibc-go to v11.2.1-rc.2-cronos, see `doc/release-notes/v9.md`.
 - [#1336](https://github.com/crypto-org-chain/chain-main/pull/1336) chore(deps): pin cronos-store to v1.10.0 and iavl to crypto-org-chain release/v1.2.x
 
 ## v7.1.0
