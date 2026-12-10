@@ -1,10 +1,13 @@
 package app_test
 
 import (
+	"time"
+
 	"github.com/cometbft/cometbft/crypto"
 	"github.com/cometbft/cometbft/crypto/ed25519"
 	"github.com/crypto-org-chain/chain-main/v8/app"
 	transfertypes "github.com/lfdt-ibc/ibc-go/v11/modules/apps/transfer/types"
+	clienttypes "github.com/lfdt-ibc/ibc-go/v11/modules/core/02-client/types"
 	clientv2types "github.com/lfdt-ibc/ibc-go/v11/modules/core/02-client/v2/types"
 	channelmigrationsv11 "github.com/lfdt-ibc/ibc-go/v11/modules/core/04-channel/migrations/v11"
 	channelv2types "github.com/lfdt-ibc/ibc-go/v11/modules/core/04-channel/v2/types"
@@ -72,14 +75,14 @@ func (suite *AppTestSuite) TestV9UpgradeMigratesIBCChannels() {
 			_, ok = chainApp.IBCKeeper.ClientV2Keeper.GetClientCounterparty(ctx, endpoint.ChannelID)
 			suite.Require().True(ok)
 
-			// IBC v2 has no router, so an aliased transfer must fail and leave the send sequence alone.
-			aliased := transfertypes.NewMsgTransfer(
+			// IBC v2 has no router: the msg server panics on the nil router, and baseapp recovers and reverts the tx.
+			v2Timeout := uint64(endpoint.Chain.GetContext().BlockTime().Add(time.Hour).Unix())
+			aliased := transfertypes.NewMsgTransferAliased(
 				endpoint.ChannelConfig.PortID, endpoint.ChannelID, ibctesting.TestCoin,
-				endpoint.Chain.SenderAccount.GetAddress().String(), path.EndpointB.Chain.SenderAccount.GetAddress().String(), timeout, 0, "",
+				endpoint.Chain.SenderAccount.GetAddress().String(), path.EndpointB.Chain.SenderAccount.GetAddress().String(), clienttypes.ZeroHeight(), v2Timeout, "",
 			)
-			aliased.UseAliasing = true
 			_, err = endpoint.Chain.SendMsgs(aliased)
-			suite.Require().Error(err)
+			suite.Require().ErrorContains(err, "recovered")
 			ctx = endpoint.Chain.GetContext()
 			seq, ok = chainApp.IBCKeeper.ChannelKeeperV2.GetNextSequenceSend(ctx, endpoint.ChannelID)
 			suite.Require().True(ok)
