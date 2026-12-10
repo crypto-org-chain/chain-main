@@ -249,8 +249,9 @@ schema = 3
     version = "v1.7.2"
     hash = "sha256-L9sJZoQGWaix43AJ7rsm1DUng8uoD8HJ6Mb92Ynq8+s="
   [mod."github.com/cosmos/iavl"]
-    version = "v1.2.9"
-    hash = "sha256-sfdzDSnwVQfiXcBmDdLtpvU1pyuKDAbq7EU299fFxLs="
+    version = "v0.0.0-20261209163303-fce793f358c5"
+    hash = "sha256-12hIii/Z38CaokklHnfu7H4nQ1SN5gXwswB5Q2G13JU="
+    replaced = "github.com/crypto-org-chain/iavl"
   [mod."github.com/cosmos/ics23/go"]
     version = "v0.11.0"
     hash = "sha256-mgU/pqp4kASmW/bP0z6PzssfjRp7GU9ioyvNlDdGC+E="
@@ -264,14 +265,14 @@ schema = 3
     version = "v0.0.24"
     hash = "sha256-4vUukHONOjNn0qfQr4esK6TWfPWsIp+rbdz65og84lw="
   [mod."github.com/crypto-org-chain/cronos-store/memiavl"]
-    version = "v0.0.0-20261202170310-8448fdfb48cd"
-    hash = "sha256-WB3G6ra422DpfgIO2QwLy/ipPqoH+Ftd79cT1gxNn9s="
+    version = "v0.0.0-20261210070728-9980a4d633ff"
+    hash = "sha256-/1uDIgynvC3iSDqisKvSZQO4iKs7xiCMWxqV5wGODak="
     replaced = "github.com/crypto-org-chain/cronos-store/memiavl"
   [mod."github.com/crypto-org-chain/cronos-store/store"]
-    version = "v0.0.0-20261202170310-8448fdfb48cd"
-    hash = "sha256-FblXNXL3MVfHP458aX5Ct/GyZ+VMVcTXBa4DsZ8ihaY="
+    version = "v0.0.0-20261210070728-9980a4d633ff"
+    hash = "sha256-+tzHnY9JHsl3VcmxfYyTNLe2GumlnEEgc8vVAt706lw="
   [mod."github.com/crypto-org-chain/cronos-store/versiondb"]
-    version = "v0.0.0-20261202170310-8448fdfb48cd"
+    version = "v0.0.0-20261210070728-9980a4d633ff"
     hash = "sha256-kCwtN4p7H/twmbWXkl/zlQmtl0IqoufdUAMrM9Dx4V8="
   [mod."github.com/danieljoos/wincred"]
     version = "v1.2.3"
