@@ -9,7 +9,6 @@ import (
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 )
 
@@ -23,7 +22,7 @@ func (suite *AppTestSuite) TestAnteHandlerRejectsNonBondFeeDenomsInDeliverTx() {
 	addr := sdk.AccAddress(priv.PubKey().Address())
 	suite.app.AccountKeeper.SetAccount(ctx, suite.app.AccountKeeper.NewAccountWithAddress(ctx, addr))
 	funds := sdk.NewCoins(sdk.NewInt64Coin(bondDenom, 1_000_000), sdk.NewInt64Coin(otherDenom, 1_000_000))
-	suite.Require().NoError(banktestutil.FundAccount(ctx, suite.app.BankKeeper, addr, funds))
+	suite.Require().NoError(testutil.FundAccount(ctx, suite.app.BankKeeper, addr, funds))
 
 	testCases := []struct {
 		name    string

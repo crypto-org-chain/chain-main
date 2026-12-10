@@ -213,8 +213,8 @@ schema = 3
     version = "v0.0.0-20250429170803-42689b6311bb"
     hash = "sha256-ONv0/mLeHiYi/a/7b6TDdqL/iYYW+/87FtniXoYPOhQ="
   [mod."github.com/cometbft/cometbft"]
-    version = "v0.0.0-20261130023410-bd6d32dc10b2"
-    hash = "sha256-7bUxK85JoTvoTcLbab/bI7/oeJOzirxUA3MgeANIeQ0="
+    version = "v0.0.0-20261208050512-6b7f855dc4d1"
+    hash = "sha256-AGPv0E3gQGMPbE0vjhto/QtZvrzSKOVUXyV/WvjnjPY="
     replaced = "github.com/crypto-org-chain/cometbft"
   [mod."github.com/cometbft/cometbft-db"]
     version = "v1.0.4"
@@ -232,12 +232,12 @@ schema = 3
     version = "v1.0.0-beta.5"
     hash = "sha256-Fy/PbsOsd6iq0Njy3DVWK6HqWsogI+MkE8QslHGWyVg="
   [mod."github.com/cosmos/cosmos-sdk"]
-    version = "v0.50.6-0.20261127015403-a2a4acb99c6f"
-    hash = "sha256-P9ly50vyooAS898OlaYlUSlug0v2P6J1WiSW/lVfVUU="
+    version = "v0.50.6-0.20261208085802-1067f555bebf"
+    hash = "sha256-eHT+bO5yJgAAklFutnb22Inq9tJy16DkvoR4hMZAQ4Y="
     replaced = "github.com/crypto-org-chain/cosmos-sdk"
   [mod."github.com/cosmos/cosmos-sdk/store/v2"]
-    version = "v2.0.0-20261127015403-a2a4acb99c6f"
-    hash = "sha256-ztrBlw1O7g+S1sawP+/kgJtSLUUg2rQT7mRa6++WHoY="
+    version = "v2.0.0-20261208085802-1067f555bebf"
+    hash = "sha256-kDatyzpcQ7xmxXrdS8Mahtkz2g0fFYQPpc2oYPQIGco="
     replaced = "github.com/crypto-org-chain/cosmos-sdk/store/v2"
   [mod."github.com/cosmos/go-bip39"]
     version = "v1.0.0"

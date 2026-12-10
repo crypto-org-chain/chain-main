@@ -77,7 +77,7 @@ func NewChainMainTestNetworkFixture() network.TestFixture {
 		{
 			Id:            TestTierID,
 			ExitDuration:  TestExitDuration,
-			BonusApy:      sdkmath.LegacyOneDec(),
+			BonusApy:      tieredrewardstypes.MaxRewardsRate(),
 			MinLockAmount: sdkmath.NewInt(1_000_000),
 		},
 	}
@@ -184,6 +184,10 @@ func QueryTiersExec(clientCtx client.Context, extraArgs ...string) (testutil.Buf
 
 func QueryRewardsPoolBalancesExec(clientCtx client.Context, extraArgs ...string) (testutil.BufferWriter, error) {
 	return ExecQueryCmd(clientCtx, extraArgs, tieredrewardscli.GetCmdQueryRewardsPoolBalances)
+}
+
+func QueryRewardsPoolRunwayExec(clientCtx client.Context, extraArgs ...string) (testutil.BufferWriter, error) {
+	return ExecQueryCmd(clientCtx, extraArgs, tieredrewardscli.GetCmdQueryRewardsPoolRunway)
 }
 
 func QueryEstimatePositionRewardsExec(clientCtx client.Context, positionID string, extraArgs ...string) (testutil.BufferWriter, error) {

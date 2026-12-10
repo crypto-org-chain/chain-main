@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -10,7 +11,6 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgLockTier_Basic() {
@@ -248,7 +248,7 @@ func (s *KeeperSuite) TestMsgLockTier_VestingAccountNotAllowed() {
 	vestingAcc, err := vestingtypes.NewPermanentLockedAccount(baseAcc, lockedCoins)
 	s.Require().NoError(err)
 	s.app.AccountKeeper.SetAccount(s.ctx, vestingAcc)
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner, lockedCoins))
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, owner, lockedCoins))
 
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 	_, err = msgServer.LockTier(s.ctx, &types.MsgLockTier{

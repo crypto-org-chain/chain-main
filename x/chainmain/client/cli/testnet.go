@@ -39,7 +39,6 @@ import (
 	genutiltypes "github.com/cosmos/cosmos-sdk/x/genutil/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
-	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
@@ -418,12 +417,6 @@ func initGenFiles(
 	govGenState.Params.MinDeposit[0].Denom = baseDenom
 	govGenState.Params.ExpeditedMinDeposit[0].Denom = baseDenom
 	appGenState[govtypes.ModuleName] = clientCtx.Codec.MustMarshalJSON(&govGenState)
-
-	// set mint in the genesis state
-	var mintGenState minttypes.GenesisState
-	clientCtx.Codec.MustUnmarshalJSON(appGenState[minttypes.ModuleName], &mintGenState)
-	mintGenState.Params.MintDenom = baseDenom
-	appGenState[minttypes.ModuleName] = clientCtx.Codec.MustMarshalJSON(&mintGenState)
 
 	// set the accounts in the genesis state
 	var authGenState authtypes.GenesisState

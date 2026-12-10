@@ -31,6 +31,7 @@ from .tieredrewards_helpers import (
 from .utils import (
     cluster_fixture,
     find_log_event_attrs,
+    pay_fee,
     query_staking_delegation,
     wait_for_block_time,
     wait_for_new_blocks,
@@ -481,6 +482,7 @@ def test_claim_rewards(cluster):
     pos_id = new_pos_id(cluster, owner, before)
 
     wait_for_new_blocks(cluster, 10)
+    pay_fee(cluster, cluster.address("launch"))
 
     balance_before = cluster.balance(owner, DENOM)
     rsp = claim_rewards(cluster, owner, pos_id)
@@ -517,6 +519,7 @@ def test_claim_rewards_batch(cluster):
     pos_id2 = new_pos_id(cluster, owner, before)
 
     wait_for_new_blocks(cluster, 10)
+    pay_fee(cluster, cluster.address("launch"))
 
     balance_before = cluster.balance(owner, DENOM)
     rsp = claim_rewards(cluster, owner, pos_id1, pos_id2)

@@ -7,6 +7,7 @@
 - [#1329](https://github.com/crypto-org-chain/chain-main/pull/1329) feat!: Cosmos-sdk v0.55 integration, see `doc/release-notes/v9.md`.
 - [#1328](https://github.com/crypto-org-chain/chain-main/pull/1328) feat!: v9 upgrade with cometbft v0.38.26 to verify ML-DSA-65 IBC headers.
 - [#1304](https://github.com/crypto-org-chain/chain-main/pull/1304) feat(upgrade): add module account converter for upgrade.
+- [#1335](https://github.com/crypto-org-chain/chain-main/pull/1335) feat!: zero new minting and 50B Strategic Reserve burn (ADR 008)
 
 ### Bugfixes
 

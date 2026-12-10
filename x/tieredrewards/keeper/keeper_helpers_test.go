@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -12,7 +13,6 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
@@ -32,7 +32,7 @@ func (s *KeeperSuite) peekNextPositionId() uint64 {
 func (s *KeeperSuite) fundRewardsPool(amount sdkmath.Int, denom string) {
 	s.T().Helper()
 	coins := sdk.NewCoins(sdk.NewCoin(denom, amount))
-	err := banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, coins)
+	err := testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, coins)
 	s.Require().NoError(err)
 }
 
@@ -69,7 +69,7 @@ func (s *KeeperSuite) setupNewTierPosition(lockAmount sdkmath.Int, triggerExitIm
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 
 	freshAddr := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, freshAddr,
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, freshAddr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount)))
 	s.Require().NoError(err)
 
@@ -96,7 +96,7 @@ func (s *KeeperSuite) setupNewTierPositionWithDelegator(lockAmount sdkmath.Int, 
 
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount)))
 	s.Require().NoError(err)
 
@@ -119,7 +119,7 @@ func (s *KeeperSuite) setupNewTierPositionWithDelegator(lockAmount sdkmath.Int, 
 func (s *KeeperSuite) fundRandomAddr(denom string, amount sdkmath.Int) sdk.AccAddress {
 	s.T().Helper()
 	addr := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, addr,
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, addr,
 		sdk.NewCoins(sdk.NewCoin(denom, amount)))
 	s.Require().NoError(err)
 	return addr
@@ -144,7 +144,7 @@ func (s *KeeperSuite) allocateRewardsToValidator(valAddr sdk.ValAddress, amount 
 
 	// Fund the distribution module account so it can back the allocation.
 	rewardCoins := sdk.NewCoins(sdk.NewCoin(denom, amount))
-	err := banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, distrtypes.ModuleName, rewardCoins)
+	err := testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, distrtypes.ModuleName, rewardCoins)
 	s.Require().NoError(err)
 
 	// Allocate through distribution so the rewards show up in WithdrawDelegationRewards.
