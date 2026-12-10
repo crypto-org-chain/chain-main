@@ -7,10 +7,14 @@ import (
 	"time"
 
 	supplytypes "github.com/crypto-org-chain/chain-main/v8/x/supply/types"
+	channelmigrationsv11 "github.com/lfdt-ibc/ibc-go/v11/modules/core/04-channel/migrations/v11"
+	channeltypes "github.com/lfdt-ibc/ibc-go/v11/modules/core/04-channel/types"
+	ibcexported "github.com/lfdt-ibc/ibc-go/v11/modules/core/exported"
 
 	"cosmossdk.io/math"
 
 	"github.com/cosmos/cosmos-sdk/codec"
+	"github.com/cosmos/cosmos-sdk/runtime"
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/module"
@@ -56,6 +60,29 @@ func (app *ChainApp) RegisterUpgradeHandlers(cdc codec.BinaryCodec) {
 	app.registerV9UpgradeHandler()
 }
 
+// ibc-go v11.2.1 keys NextSequenceSend by channel ID and aliases v1 channels for IBC v2, which v10 state lacks.
+// The migration is skipped once no channel has a v1 key, since rerunning it would reset every send sequence to 0.
+func (app *ChainApp) migrateIBCChannelsV11(ctx sdk.Context) error {
+	storeService := runtime.NewKVStoreService(app.keys[ibcexported.StoreKey])
+	store := storeService.OpenKVStore(ctx)
+	var hasV1Key bool
+	var iterErr error
+	app.IBCKeeper.ChannelKeeper.IterateChannels(ctx, func(ic channeltypes.IdentifiedChannel) bool {
+		bz, err := store.Get(channelmigrationsv11.NextSequenceSendV1Key(ic.PortId, ic.ChannelId))
+		if err != nil {
+			iterErr = err
+			return true
+		}
+		hasV1Key = len(bz) > 0
+		return hasV1Key
+	})
+	if iterErr != nil || !hasV1Key {
+		return iterErr
+	}
+	ctx.Logger().Info("v9: migrating ibc channels to v11 store layout")
+	return channelmigrationsv11.MigrateStore(ctx, storeService, app.appCodec, app.IBCKeeper)
+}
+
 // The v9 binary must replace v8 at one height: its CometBFT accepts ML-DSA-65 keys and larger
 // commit signatures that v8 rejects, so mixed binaries diverge on the same block.
 func (app *ChainApp) registerV9UpgradeHandler() {
@@ -71,6 +98,10 @@ func (app *ChainApp) registerV9UpgradeHandler() {
 			return map[string]uint64{}, fmt.Errorf("v9 reserve burn escrow: %w", err)
 		}
 		app.AccountKeeper.GetModuleAccount(ctx, supplytypes.ReserveBurnAccount)
+
+		if err := app.migrateIBCChannelsV11(sdkCtx); err != nil {
+			return map[string]uint64{}, fmt.Errorf("v9 ibc channel migration: %w", err)
+		}
 
 		sdkCtx.Logger().Info("v9: running module migrations...")
 		m, err := app.ModuleManager.RunMigrations(ctx, app.configurator, fromVM)
