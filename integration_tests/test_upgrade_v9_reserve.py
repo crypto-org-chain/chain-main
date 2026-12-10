@@ -9,7 +9,6 @@ v5 handler split it.
 """
 
 import json
-import time
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -20,7 +19,7 @@ from dateutil.parser import isoparse
 from pystarport.cluster import SUPERVISOR_CONFIG_FILE
 from pystarport.ports import api_port, rpc_port
 
-from .test_upgrade import edit_chain_program, init_cosmovisor, post_init, upgrade
+from .test_upgrade import edit_chain_program, init_cosmovisor, upgrade
 from .test_upgrade_v9 import (
     BURN_ADDRESS,
     RESERVE_ADDRESS,
@@ -40,7 +39,6 @@ from .utils import (
     module_address,
     wait_for_fn,
     wait_for_new_blocks,
-    wait_for_port,
 )
 
 pytestmark = pytest.mark.upgrade_reserve
@@ -77,25 +75,23 @@ def v8_cluster(worker_index, tmp_path_factory):
         CONFIG,
         worker_index,
         data,
-        post_init=post_init,
+        post_init=_run_v8_binary,
         cmd=str(data / "cosmovisor/genesis/bin/chain-maind"),
     )
 
 
-def _run_v8(cluster):
-    """Run the v8 binary directly; upgrade() repoints the nodes at v9."""
-    edit_chain_program(
-        cluster.chain_id,
-        cluster.data_dir / SUPERVISOR_CONFIG_FILE,
-        lambda i, _: {
+def _run_v8_binary(chain_id, data):
+    """Start the nodes on the v8 binary itself rather than through cosmovisor;
+    upgrade() repoints them at the v9 binary under the linked cosmovisor dir."""
+
+    def prepare_node(i, _):
+        (data / f"node{i}" / "cosmovisor").symlink_to("../../cosmovisor")
+        return {
             "command": f"%(here)s/node{i}/cosmovisor/genesis/bin/chain-maind start "
             f"--home %(here)s/node{i}"
-        },
-    )
-    cluster.reload_supervisor()
-    time.sleep(5)  # the old process can hold the port for a moment
-    wait_for_port(rpc_port(cluster.config["validators"][0]["base_port"]))
-    wait_for_new_blocks(cluster, 1)
+        }
+
+    edit_chain_program(chain_id, data / SUPERVISOR_CONFIG_FILE, prepare_node)
 
 
 def _upgrade_to_v9(cluster):
@@ -437,7 +433,6 @@ def test_v9_mainnet_like_reserve_burn(v8_cluster, tmp_path):
     - the pre-upgrade tier position still claims its bonus, exits and withdraws.
     """
     cluster = v8_cluster
-    _run_v8(cluster)
     _create_mainnet_like_reserve(cluster, tmp_path)
     _prefund(cluster, PREFUND)
     _send(cluster, REWARDS_POOL, POOL_FUNDING)
@@ -519,7 +514,6 @@ def test_v9_reserve_not_vesting_and_rewards_pool_empty(v8_cluster):
       refilled.
     """
     cluster = v8_cluster
-    _run_v8(cluster)
     reserve_balance = 50_000_000_000
     _send(cluster, RESERVE_ADDRESS, reserve_balance)
     _prefund(cluster, PREFUND)
@@ -563,7 +557,6 @@ def test_v9_reserve_missing_and_escrow_squatted(v8_cluster):
     burns, a partial one, then zero burns, without halting.
     """
     cluster = v8_cluster
-    _run_v8(cluster)
     squatted = 25_000_000_000
     end_time = int((_block_time(cluster) + timedelta(days=365)).timestamp())
     _tx(
