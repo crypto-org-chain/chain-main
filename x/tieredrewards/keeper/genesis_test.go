@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"time"
 
+	apptestutil "github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
@@ -34,7 +34,7 @@ func (s *KeeperSuite) TestInitExportGenesis_FullRoundTrip() {
 	// intentionally left undelegated.
 	for _, id := range []uint64{1, 2} {
 		delAddr := sdk.MustAccAddressFromBech32(testutil.DelegatorAddress(ownerAddr, id))
-		s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
+		s.Require().NoError(apptestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
 			sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount))))
 		_, err := s.app.StakingKeeper.Delegate(s.ctx, delAddr, lockAmount, stakingtypes.Unbonded, val, true)
 		s.Require().NoError(err)
@@ -74,7 +74,7 @@ func (s *KeeperSuite) TestInitExportGenesis_FullRoundTrip() {
 	pos3.TriggerExit(now.Add(-time.Hour), time.Hour*24)
 
 	genesisState := &types.GenesisState{
-		Params:         types.DefaultParams(),
+		Params:         types.NewParams(sdkmath.LegacyNewDecWithPrec(3, 2), 5_000_000),
 		Tiers:          []types.Tier{tier1, tier2},
 		Positions:      []types.Position{pos1, pos2, pos3},
 		NextPositionId: 4,
@@ -105,6 +105,7 @@ func (s *KeeperSuite) TestInitExportGenesis_FullRoundTrip() {
 
 	exported := s.keeper.ExportGenesis(s.ctx)
 	s.Require().Equal(genesisState.Params.TargetBaseRewardsRate.String(), exported.Params.TargetBaseRewardsRate.String())
+	s.Require().Equal(genesisState.Params.BlocksPerYear, exported.Params.BlocksPerYear)
 	s.Require().Len(exported.Tiers, 2)
 	s.Require().Len(exported.Positions, 3)
 	s.Require().Equal(uint64(4), exported.NextPositionId)
@@ -158,7 +159,7 @@ func (s *KeeperSuite) TestInitExportGenesis_SecondaryIndexesRebuilt() {
 
 	// Only pos2 is delegated.
 	delAddr := sdk.MustAccAddressFromBech32(testutil.DelegatorAddress(owner, 2))
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
+	s.Require().NoError(apptestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount))))
 	_, err := s.app.StakingKeeper.Delegate(s.ctx, delAddr, lockAmount, stakingtypes.Unbonded, val, true)
 	s.Require().NoError(err)
@@ -325,7 +326,7 @@ func (s *KeeperSuite) TestInitGenesis_AcceptsValidRedelegationMapping() {
 
 	lockAmount := sdkmath.NewInt(1000)
 	delAddr := sdk.MustAccAddressFromBech32(testutil.DelegatorAddress(ownerAddr, 1))
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
+	s.Require().NoError(apptestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount))))
 	_, err := s.app.StakingKeeper.Delegate(s.ctx, delAddr, lockAmount, stakingtypes.Unbonded, val, true)
 	s.Require().NoError(err)
@@ -377,7 +378,7 @@ func (s *KeeperSuite) TestInitGenesis_PanicsOnRedelegationMappingDelegatorMismat
 	// by position 1.
 	lockAmount := sdkmath.NewInt(1000)
 	delAddr := sdk.MustAccAddressFromBech32(testutil.DelegatorAddress(ownerAddr, 1))
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
+	s.Require().NoError(apptestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount))))
 	_, err := s.app.StakingKeeper.Delegate(s.ctx, delAddr, lockAmount, stakingtypes.Unbonded, val, true)
 	s.Require().NoError(err)

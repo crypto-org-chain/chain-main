@@ -55,14 +55,6 @@
       }
     },
     {
-      "url": "./tmp-swagger-gen/cosmos/mint/v1beta1/query.swagger.json",
-      "operationIds": {
-        "rename": {
-          "Params": "MintParams"
-        }
-      }
-    },
-    {
       "url": "./tmp-swagger-gen/cosmos/params/v1beta1/query.swagger.json",
       "operationIds": {
         "rename": {
@@ -112,14 +104,6 @@
       "operationIds": {
         "rename": {
           "TotalSupply": "TotalSupply_"
-        }
-      }
-    },
-    {
-      "url": "./tmp-swagger-gen/chainmain/inflation/v1/query.swagger.json",
-      "operationIds": {
-        "rename": {
-          "Params": "InflationParams"
         }
       }
     },

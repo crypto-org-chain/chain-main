@@ -2,6 +2,7 @@ package testutil
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
@@ -16,7 +17,9 @@ import (
 	"github.com/cosmos/cosmos-sdk/client/flags"
 	"github.com/cosmos/cosmos-sdk/server"
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
+	sdk "github.com/cosmos/cosmos-sdk/types"
 	simtypes "github.com/cosmos/cosmos-sdk/types/simulation"
+	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
 // DefaultConsensusParams defines the default Tendermint consensus params used in
@@ -82,6 +85,7 @@ func SetupWithDBAndOpts(
 		if patch != nil {
 			genesisState = patch(app, genesisState)
 		}
+		mustUseFaucetBondDenom(app, genesisState)
 
 		stateBytes, err := json.MarshalIndent(genesisState, "", " ")
 		if err != nil {
@@ -117,4 +121,15 @@ func StateFn(a *app.ChainApp) simtypes.AppStateFn {
 	return simtestutil.AppStateFnWithExtendedCb(
 		a.AppCodec(), a.SimulationManager(), a.DefaultGenesis(), nil,
 	)
+}
+
+// mustUseFaucetBondDenom panics unless the staking bond denom is the denom the faucet
+// holds; otherwise FundAccount would try to mint the real bond denom.
+func mustUseFaucetBondDenom(a *app.ChainApp, genesisState app.GenesisState) {
+	var stakingGenesis stakingtypes.GenesisState
+	a.AppCodec().MustUnmarshalJSON(genesisState[stakingtypes.ModuleName], &stakingGenesis)
+	if stakingGenesis.Params.BondDenom != sdk.DefaultBondDenom {
+		panic(fmt.Sprintf("test genesis bond denom %q must be %q, the denom the faucet holds",
+			stakingGenesis.Params.BondDenom, sdk.DefaultBondDenom))
+	}
 }

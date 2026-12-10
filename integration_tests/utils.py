@@ -76,6 +76,7 @@ class ModuleAccount(enum.Enum):
     IBCTransfer = "transfer"
     RewardsPool = "rewards_pool"
     KeyRotationFeePool = "key_rotation_fee_pool"
+    ReserveBurn = "reserve_burn"
 
 
 @format_doc_string(
@@ -138,6 +139,16 @@ def wait_for_new_blocks(cli, n, sleep=0.5):
         cur_height = int(get_sync_info((cli.status()))["latest_block_height"])
         if cur_height - begin_height >= n:
             break
+
+
+def pay_fee(cli, payer, fee="100000000basecro"):
+    """
+    pay a transaction fee and wait for distribution to allocate it: since v9
+    nothing mints, so fees are what pays delegators and the community pool
+    """
+    rsp = cli.transfer(payer, payer, "1basecro", fees=fee)
+    assert rsp["code"] == 0, rsp["raw_log"]
+    wait_for_new_blocks(cli, 2)
 
 
 def wait_for_block_time(cli, t, timeout=120):

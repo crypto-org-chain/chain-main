@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
@@ -19,9 +20,6 @@ import (
 	"github.com/crypto-org-chain/chain-main/v8/x/chainmain"
 	chainmainkeeper "github.com/crypto-org-chain/chain-main/v8/x/chainmain/keeper"
 	chainmaintypes "github.com/crypto-org-chain/chain-main/v8/x/chainmain/types"
-	inflation "github.com/crypto-org-chain/chain-main/v8/x/inflation"
-	inflationkeeper "github.com/crypto-org-chain/chain-main/v8/x/inflation/keeper"
-	inflationtypes "github.com/crypto-org-chain/chain-main/v8/x/inflation/types"
 	"github.com/crypto-org-chain/chain-main/v8/x/nft"
 	nftkeeper "github.com/crypto-org-chain/chain-main/v8/x/nft/keeper"
 	nfttypes "github.com/crypto-org-chain/chain-main/v8/x/nft/types"
@@ -57,6 +55,7 @@ import (
 	reflectionv1 "cosmossdk.io/api/cosmos/reflection/v1"
 	"cosmossdk.io/client/v2/autocli"
 	"cosmossdk.io/core/appmodule"
+	errorsmod "cosmossdk.io/errors"
 	"cosmossdk.io/log/v2"
 
 	"github.com/cosmos/cosmos-sdk/baseapp"
@@ -79,6 +78,7 @@ import (
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	"github.com/cosmos/cosmos-sdk/testutil/testdata"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	mempool "github.com/cosmos/cosmos-sdk/types/mempool"
 	"github.com/cosmos/cosmos-sdk/types/module"
 	"github.com/cosmos/cosmos-sdk/version"
@@ -117,9 +117,6 @@ import (
 	govkeeper "github.com/cosmos/cosmos-sdk/x/gov/keeper"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 	govv1beta1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1beta1"
-	"github.com/cosmos/cosmos-sdk/x/mint"
-	mintkeeper "github.com/cosmos/cosmos-sdk/x/mint/keeper"
-	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
 	"github.com/cosmos/cosmos-sdk/x/slashing"
 	slashingkeeper "github.com/cosmos/cosmos-sdk/x/slashing/keeper"
 	slashingtypes "github.com/cosmos/cosmos-sdk/x/slashing/types"
@@ -149,7 +146,6 @@ var (
 	maccPerms = map[string][]string{
 		authtypes.FeeCollectorName:          nil,
 		distrtypes.ModuleName:               nil,
-		minttypes.ModuleName:                {authtypes.Minter},
 		stakingtypes.BondedPoolName:         {authtypes.Burner, authtypes.Staking},
 		stakingtypes.NotBondedPoolName:      {authtypes.Burner, authtypes.Staking},
 		stakingtypes.KeyRotationFeePoolName: {authtypes.Burner},
@@ -157,6 +153,7 @@ var (
 		ibctransfertypes.ModuleName:         {authtypes.Minter, authtypes.Burner},
 		icatypes.ModuleName:                 nil,
 		tieredrewardstypes.RewardsPoolName:  nil,
+		supplytypes.ReserveBurnAccount:      {authtypes.Burner},
 		// Legacy, not used anymore. Created by the previous implementation which uses this module to staking on behalf of users.
 		tieredrewardstypes.ModuleName: {authtypes.Staking},
 	}
@@ -169,6 +166,9 @@ var (
 		tieredrewardstypes.ModuleName: true,
 	}
 )
+
+// legacyMintModuleName is the name of the removed x/mint module.
+const legacyMintModuleName = "mint"
 
 var (
 	_ runtime.AppI            = (*ChainApp)(nil)
@@ -206,7 +206,6 @@ type ChainApp struct {
 	BankKeeper            bankkeeper.Keeper
 	StakingKeeper         *stakingkeeper.Keeper
 	SlashingKeeper        slashingkeeper.Keeper
-	MintKeeper            mintkeeper.Keeper
 	DistrKeeper           distrkeeper.Keeper
 	GovKeeper             govkeeper.Keeper
 	UpgradeKeeper         upgradekeeper.Keeper
@@ -222,7 +221,6 @@ type ChainApp struct {
 	SupplyKeeper          supplykeeper.Keeper
 	NFTKeeper             nftkeeper.Keeper
 	CircuitKeeper         circuitkeeper.Keeper
-	InflationKeeper       inflationkeeper.Keeper
 	TieredRewardsKeeper   tieredrewardskeeper.Keeper
 
 	// the module manager
@@ -319,6 +317,7 @@ func New(
 		sdk.GetConfig().GetBech32AccountAddrPrefix(),
 		authAddr,
 	)
+	// Applied before the bank keeper is copied into other keepers: BaseKeeper is a value type.
 	app.BankKeeper = bankkeeper.NewBaseKeeper(
 		appCodec,
 		runtime.NewKVStoreService(keys[banktypes.StoreKey]),
@@ -326,7 +325,7 @@ func New(
 		app.BlockedAddrs(),
 		authAddr,
 		logger,
-	)
+	).WithMintCoinsRestriction(app.bondDenomMintRestriction)
 	app.StakingKeeper = stakingkeeper.NewKeeper(
 		appCodec,
 		runtime.NewKVStoreService(keys[stakingtypes.StoreKey]),
@@ -335,25 +334,6 @@ func New(
 		authAddr,
 		address.NewBech32Codec(sdk.GetConfig().GetBech32ValidatorAddrPrefix()),
 		address.NewBech32Codec(sdk.GetConfig().GetBech32ConsensusAddrPrefix()),
-	)
-	// has to be before mint keeper since mint keeper uses the inflation keeper's DeflationCalculationFn
-	app.InflationKeeper = inflationkeeper.NewKeeper(
-		appCodec,
-		runtime.NewKVStoreService(keys[inflationtypes.StoreKey]),
-		logger,
-		app.BankKeeper,
-		app.StakingKeeper,
-		authAddr,
-	)
-	app.MintKeeper = mintkeeper.NewKeeper(
-		appCodec,
-		runtime.NewKVStoreService(keys[minttypes.StoreKey]),
-		app.StakingKeeper,
-		app.AccountKeeper,
-		app.BankKeeper,
-		authtypes.FeeCollectorName,
-		authAddr,
-		mintkeeper.WithMintFn(mintkeeper.DefaultMintFn(app.InflationKeeper.DeflationCalculationFn())),
 	)
 	app.DistrKeeper = distrkeeper.NewKeeper(
 		appCodec,
@@ -368,7 +348,6 @@ func New(
 		appCodec,
 		runtime.NewKVStoreService(keys[tieredrewardstypes.StoreKey]),
 		authAddr,
-		app.MintKeeper,
 		app.StakingKeeper,
 		app.AccountKeeper,
 		app.BankKeeper,
@@ -407,8 +386,13 @@ func New(
 	app.chainmainKeeper = *chainmainkeeper.NewKeeper(
 		appCodec, keys[chainmaintypes.StoreKey], keys[chainmaintypes.MemStoreKey],
 	)
-	k := keys[supplytypes.StoreKey]
-	app.SupplyKeeper = supplykeeper.NewKeeper(appCodec, k, app.BankKeeper, app.AccountKeeper)
+	app.SupplyKeeper = supplykeeper.NewKeeper(
+		appCodec,
+		runtime.NewKVStoreService(keys[supplytypes.StoreKey]),
+		app.BankKeeper,
+		app.AccountKeeper,
+		app.StakingKeeper,
+	)
 
 	app.NFTKeeper = nftkeeper.NewKeeper(appCodec, keys[nfttypes.StoreKey])
 
@@ -526,7 +510,6 @@ func New(
 		bank.NewAppModule(appCodec, app.BankKeeper, app.AccountKeeper),
 		feegrantmodule.NewAppModule(appCodec, app.AccountKeeper, app.BankKeeper, app.FeeGrantKeeper, app.interfaceRegistry),
 		gov.NewAppModule(appCodec, &app.GovKeeper, app.AccountKeeper, app.BankKeeper),
-		mint.NewAppModule(appCodec, app.MintKeeper, app.AccountKeeper, nil),
 		slashing.NewAppModule(
 			appCodec,
 			app.SlashingKeeper,
@@ -551,7 +534,6 @@ func New(
 		supply.NewAppModule(app.SupplyKeeper),
 		nft.NewAppModule(appCodec, app.NFTKeeper, app.AccountKeeper, app.BankKeeper),
 		circuit.NewAppModule(appCodec, app.CircuitKeeper),
-		inflation.NewAppModule(appCodec, app.InflationKeeper),
 		tieredrewards.NewAppModule(appCodec, app.TieredRewardsKeeper),
 	)
 
@@ -570,7 +552,6 @@ func New(
 
 	app.ModuleManager.SetOrderPreBlockers(
 		upgradetypes.ModuleName,
-		minttypes.ModuleName,
 		distrtypes.ModuleName,
 		slashingtypes.ModuleName,
 		evidencetypes.ModuleName,
@@ -590,7 +571,6 @@ func New(
 		chainmaintypes.ModuleName,
 		nfttypes.ModuleName,
 		supplytypes.ModuleName,
-		inflationtypes.ModuleName,
 		tieredrewardstypes.ModuleName,
 		consensusparamtypes.ModuleName,
 		circuittypes.ModuleName,
@@ -602,8 +582,7 @@ func New(
 	// NOTE: staking module is required if HistoricalEntries param > 0
 	app.ModuleManager.SetOrderBeginBlockers(
 		upgradetypes.ModuleName,
-		minttypes.ModuleName,
-		tieredrewardstypes.ModuleName, // has to be after mint module and before distribution module to calculate how much more base rewards to distribute
+		tieredrewardstypes.ModuleName, // before distribution, which allocates the fee collector balance the top-up is computed against
 		distrtypes.ModuleName,
 		slashingtypes.ModuleName,
 		evidencetypes.ModuleName,
@@ -621,7 +600,6 @@ func New(
 		chainmaintypes.ModuleName,
 		nfttypes.ModuleName,
 		supplytypes.ModuleName,
-		inflationtypes.ModuleName, // has to be after mint module to check supply cap
 		consensusparamtypes.ModuleName,
 		circuittypes.ModuleName,
 	)
@@ -635,7 +613,6 @@ func New(
 		authtypes.ModuleName,
 		distrtypes.ModuleName,
 		slashingtypes.ModuleName,
-		minttypes.ModuleName,
 		genutiltypes.ModuleName,
 		evidencetypes.ModuleName,
 		authz.ModuleName,
@@ -646,7 +623,6 @@ func New(
 		chainmaintypes.ModuleName,
 		nfttypes.ModuleName,
 		supplytypes.ModuleName,
-		inflationtypes.ModuleName,
 		tieredrewardstypes.ModuleName,
 		consensusparamtypes.ModuleName,
 		circuittypes.ModuleName,
@@ -664,7 +640,6 @@ func New(
 		stakingtypes.ModuleName,
 		slashingtypes.ModuleName,
 		govtypes.ModuleName,
-		minttypes.ModuleName,
 		ibcexported.ModuleName,
 		genutiltypes.ModuleName,
 		evidencetypes.ModuleName,
@@ -674,7 +649,6 @@ func New(
 		icatypes.ModuleName,
 		chainmaintypes.ModuleName,
 		supplytypes.ModuleName,
-		inflationtypes.ModuleName,
 		tieredrewardstypes.ModuleName, // ensure it is after staking to for initGenesis validation to work
 		nfttypes.ModuleName,
 		upgradetypes.ModuleName,
@@ -837,6 +811,19 @@ func (app *ChainApp) ModuleAccountAddrs() map[string]bool {
 	return modAccAddrs
 }
 
+// bondDenomMintRestriction rejects every mint of the bond denom: supply only falls after
+// ADR 008. The bond denom is read at call time, when the staking keeper exists.
+func (app *ChainApp) bondDenomMintRestriction(ctx context.Context, coins sdk.Coins) error {
+	bondDenom, err := app.StakingKeeper.BondDenom(ctx)
+	if err != nil {
+		return err
+	}
+	if coins.AmountOf(bondDenom).IsPositive() {
+		return errorsmod.Wrapf(sdkerrors.ErrUnauthorized, "minting %s is disabled", bondDenom)
+	}
+	return nil
+}
+
 // BlockedAddrs returns all the app's module account addresses that are not
 // allowed to receive external tokens.
 func (app *ChainApp) BlockedAddrs() map[string]bool {
@@ -844,6 +831,8 @@ func (app *ChainApp) BlockedAddrs() map[string]bool {
 	for acc := range maccPerms {
 		blockedAddrs[authtypes.NewModuleAddress(acc).String()] = !moduleAccsAllowedToReceiveExternalFunds[acc]
 	}
+	// x/mint is removed, but its address must stay unable to receive funds.
+	blockedAddrs[authtypes.NewModuleAddress(legacyMintModuleName).String()] = true
 
 	return blockedAddrs
 }
@@ -999,7 +988,6 @@ func StoreKeys() (
 		authtypes.StoreKey,
 		banktypes.StoreKey,
 		stakingtypes.StoreKey,
-		minttypes.StoreKey,
 		distrtypes.StoreKey,
 		slashingtypes.StoreKey,
 		govtypes.StoreKey,
@@ -1013,7 +1001,6 @@ func StoreKeys() (
 		authzkeeper.StoreKey,
 		chainmaintypes.StoreKey,
 		supplytypes.StoreKey,
-		inflationtypes.StoreKey,
 		tieredrewardstypes.StoreKey,
 		nfttypes.StoreKey,
 		consensusparamtypes.StoreKey,

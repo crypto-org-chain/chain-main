@@ -37,6 +37,8 @@ flag_management:
       carryforward: true
     - name: integration_tests_upgrade
       carryforward: true
+    - name: integration_tests_upgrade_reserve
+      carryforward: true
 
 comment:
   layout: "reach, diff, flags, files"

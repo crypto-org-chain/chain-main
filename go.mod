@@ -31,7 +31,7 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc
 	google.golang.org/grpc v1.84.0
 	google.golang.org/protobuf v1.36.12
-	gopkg.in/yaml.v2 v2.4.0
+	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
 require (
@@ -353,11 +353,11 @@ require (
 // crypto-org-chain forks
 replace (
 	// v0.40.x
-	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261130023410-bd6d32dc10b2
+	github.com/cometbft/cometbft => github.com/crypto-org-chain/cometbft v0.0.0-20261208050512-6b7f855dc4d1
 
 	// release/v0.55.x-pos
-	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261127015403-a2a4acb99c6f
-	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261127015403-a2a4acb99c6f
+	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261208085802-1067f555bebf
+	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261208085802-1067f555bebf
 
 	// release/v1.2.x, fixes fast index reads racing SaveVersion (cosmos/iavl#1172, cosmos/iavl#1174)
 	github.com/cosmos/iavl => github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5

@@ -8,6 +8,7 @@ import time
 import durations
 import requests
 from pystarport import cluster, cosmoscli
+from pystarport.utils import parse_amount
 
 
 def loads_tx_output(out):
@@ -18,6 +19,20 @@ def loads_tx_output(out):
 
 
 class CosmosCLI(cosmoscli.CosmosCLI):
+    def distribution_community(self):
+        # Nothing mints into the pool: it is "pool": null until fees are taxed.
+        res = json.loads(
+            self.raw(
+                "query",
+                "distribution",
+                "community-pool",
+                output="json",
+                node=self.node_rpc,
+            )
+        )
+        pool = res.get("pool") or []
+        return parse_amount(pool[0]) if pool else 0
+
     def _event_query_tx_for_with_retry(self, txhash, attempts=3):
         for attempt in range(attempts):
             try:

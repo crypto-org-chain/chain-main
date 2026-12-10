@@ -155,11 +155,6 @@ func initRootCmd(rootCmd *cobra.Command, encodingConfig params.EncodingConfig, b
 						"expedited_min_deposit": sdk.NewCoins(sdk.NewCoin(config.BaseCoinUnit, govv1.DefaultMinExpeditedDepositTokens)),
 					},
 				},
-				"mint": map[string]any{
-					"params": map[string]string{
-						"mint_denom": config.BaseCoinUnit,
-					},
-				},
 				"bank": map[string]any{
 					"denom_metadata": []any{
 						map[string]any{

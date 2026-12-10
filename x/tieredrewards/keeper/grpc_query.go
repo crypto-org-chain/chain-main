@@ -9,10 +9,13 @@ import (
 	"google.golang.org/grpc/status"
 
 	"cosmossdk.io/collections"
+	"cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/query"
 )
+
+const daysPerYear = 365
 
 var _ types.QueryServer = queryServer{}
 
@@ -160,6 +163,46 @@ func (q queryServer) RewardsPoolBalances(ctx context.Context, _ *types.QueryRewa
 	addr := q.k.accountKeeper.GetModuleAddress(types.RewardsPoolName)
 	balances := q.k.bankKeeper.GetAllBalances(ctx, addr)
 	return &types.QueryRewardsPoolBalancesResponse{Address: addr.String(), Balances: balances}, nil
+}
+
+// RewardsPoolRunway returns the rewards pool balance and how many days it lasts at
+// the target base rewards rate, ignoring fees and bonus claims.
+func (q queryServer) RewardsPoolRunway(ctx context.Context, _ *types.QueryRewardsPoolRunwayRequest) (*types.QueryRewardsPoolRunwayResponse, error) {
+	params, err := q.k.Params.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bondDenom, err := q.k.stakingKeeper.BondDenom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	totalBonded, err := q.k.stakingKeeper.TotalValidatorPower(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	poolAddr := q.k.accountKeeper.GetModuleAddress(types.RewardsPoolName)
+	poolBalance := q.k.bankKeeper.GetBalance(ctx, poolAddr, bondDenom)
+
+	outflowPerDay := math.LegacyNewDecFromInt(totalBonded).
+		Mul(params.TargetBaseRewardsRate).
+		QuoInt64(daysPerYear).
+		TruncateInt()
+
+	runwayDays := int64(-1)
+	if outflowPerDay.IsPositive() {
+		days := poolBalance.Amount.Quo(outflowPerDay)
+		if !days.IsInt64() {
+			return nil, status.Errorf(codes.Internal, "runway days overflow: %s", days)
+		}
+		runwayDays = days.Int64()
+	}
+
+	return &types.QueryRewardsPoolRunwayResponse{
+		PoolBalance:       poolBalance,
+		BaseOutflowPerDay: outflowPerDay,
+		BaseRunwayDays:    runwayDays,
+	}, nil
 }
 
 // EstimatePositionRewards estimates pending base and bonus rewards for a position.

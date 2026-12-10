@@ -1,97 +1,70 @@
 package keeper
 
 import (
+	"context"
+	"errors"
+	"fmt"
+
 	"github.com/crypto-org-chain/chain-main/v8/x/supply/types"
 
-	newsdkerrors "cosmossdk.io/errors"
+	"cosmossdk.io/collections"
+	corestore "cosmossdk.io/core/store"
+	"cosmossdk.io/log/v2"
+	"cosmossdk.io/math"
 
 	"github.com/cosmos/cosmos-sdk/codec"
-	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
-	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
-	vestexported "github.com/cosmos/cosmos-sdk/x/auth/vesting/exported"
-	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
-	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
-	minttypes "github.com/cosmos/cosmos-sdk/x/mint/types"
-	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
-
-// ModuleAccounts defines the module accounts which will be queried to get liquid supply
-var ModuleAccounts = []string{
-	authtypes.FeeCollectorName,
-	distrtypes.ModuleName,
-	stakingtypes.BondedPoolName,
-	stakingtypes.NotBondedPoolName,
-	minttypes.ModuleName,
-	govtypes.ModuleName,
-}
 
 // Keeper for supply module
 type Keeper struct {
 	cdc           codec.BinaryCodec
-	storeKey      storetypes.StoreKey
+	storeService  corestore.KVStoreService
 	bankKeeper    types.BankKeeper
 	accountKeeper types.AccountKeeper
+	stakingKeeper types.StakingKeeper
+
+	Schema      collections.Schema
+	BurnConfig  collections.Item[types.BurnConfig]
+	NextBurnSeq collections.Item[uint32]
+	TotalBurned collections.Item[math.Int]
+	BurnRecords collections.Map[uint32, types.BurnRecord]
 }
 
 // NewKeeper returns a new keeper
 func NewKeeper(
 	cdc codec.BinaryCodec,
-	storeKey storetypes.StoreKey,
+	storeService corestore.KVStoreService,
 	bankKeeper types.BankKeeper,
 	accountKeeper types.AccountKeeper,
+	stakingKeeper types.StakingKeeper,
 ) Keeper {
-	return Keeper{
+	sb := collections.NewSchemaBuilder(storeService)
+	k := Keeper{
 		cdc:           cdc,
-		storeKey:      storeKey,
+		storeService:  storeService,
 		bankKeeper:    bankKeeper,
 		accountKeeper: accountKeeper,
+		stakingKeeper: stakingKeeper,
+		BurnConfig:    collections.NewItem(sb, types.BurnConfigKey, "burn_config", codec.CollValue[types.BurnConfig](cdc)),
+		NextBurnSeq:   collections.NewItem(sb, types.NextBurnSeqKey, "next_burn_seq", collections.Uint32Value),
+		TotalBurned:   collections.NewItem(sb, types.TotalBurnedKey, "total_burned", sdk.IntValue),
+		BurnRecords:   collections.NewMap(sb, types.BurnRecordsKey, "burn_records", collections.Uint32Key, codec.CollValue[types.BurnRecord](cdc)),
 	}
+	schema, err := sb.Build()
+	if err != nil {
+		panic(err)
+	}
+	k.Schema = schema
+	return k
 }
 
-// FetchVestingAccounts iterates over all the accounts and returns addresses of all the vesting accounts
-func (k Keeper) FetchVestingAccounts(ctx sdk.Context) types.VestingAccounts {
-	var addresses []string
-
-	k.accountKeeper.IterateAccounts(ctx, func(account sdk.AccountI) bool {
-		vacc, ok := account.(vestexported.VestingAccount)
-		if ok {
-			addresses = append(addresses, vacc.GetAddress().String())
-		}
-		return false
-	})
-
-	return types.VestingAccounts{
-		Addresses: addresses,
-	}
-}
-
-// SetVestingAccounts persists given vesting accounts
-func (k Keeper) SetVestingAccounts(ctx sdk.Context, vestingAccounts types.VestingAccounts) {
-	store := ctx.KVStore(k.storeKey)
-	b := k.cdc.MustMarshal(&vestingAccounts)
-	store.Set(types.VestingAccountsKey, b)
-}
-
-// GetVestingAccounts returns stored vesting accounts
-func (k Keeper) GetVestingAccounts(ctx sdk.Context) types.VestingAccounts {
-	store := ctx.KVStore(k.storeKey)
-	b := store.Get(types.VestingAccountsKey)
-
-	if b == nil {
-		return types.VestingAccounts{
-			Addresses: []string{},
-		}
-	}
-
-	var vestingAccounts types.VestingAccounts
-	k.cdc.MustUnmarshal(b, &vestingAccounts)
-	return vestingAccounts
+func (k Keeper) logger(ctx context.Context) log.Logger {
+	return sdk.UnwrapSDKContext(ctx).Logger().With("module", "x/"+types.ModuleName)
 }
 
 // GetTotalSupply returns the current total supply in the system
-func (k Keeper) GetTotalSupply(ctx sdk.Context) sdk.Coins {
+func (k Keeper) GetTotalSupply(ctx context.Context) sdk.Coins {
 	var totalSupply sdk.Coins
 	k.bankKeeper.IterateTotalSupply(ctx, func(coin sdk.Coin) bool {
 		totalSupply = totalSupply.Add(coin)
@@ -100,51 +73,60 @@ func (k Keeper) GetTotalSupply(ctx sdk.Context) sdk.Coins {
 	return totalSupply
 }
 
-// GetUnvestedSupply returns total unvested supply
-func (k Keeper) GetUnvestedSupply(ctx sdk.Context) sdk.Coins {
-	vestingAccounts := k.GetVestingAccounts(ctx)
-
-	var lockedCoins sdk.Coins
-
-	for _, vestingAccountAddress := range vestingAccounts.GetAddresses() {
-		addr, err := sdk.AccAddressFromBech32(vestingAccountAddress)
-		if err != nil {
-			panic(err)
-		}
-
-		lockedCoins = lockedCoins.Add(k.bankKeeper.LockedCoins(ctx, addr)...)
+// GetBurnConfig returns the burn configuration and whether one is set.
+func (k Keeper) GetBurnConfig(ctx context.Context) (types.BurnConfig, bool, error) {
+	cfg, err := k.BurnConfig.Get(ctx)
+	if errors.Is(err, collections.ErrNotFound) {
+		return types.BurnConfig{}, false, nil
 	}
-
-	return lockedCoins
+	if err != nil {
+		return types.BurnConfig{}, false, err
+	}
+	return cfg, true, nil
 }
 
-// GetModuleAccountBalance returns the balance of a module account
-func (k Keeper) GetModuleAccountBalance(ctx sdk.Context, moduleName string) sdk.Coins {
-	addr := k.accountKeeper.GetModuleAddress(moduleName)
-
-	if addr == nil {
-		panic(newsdkerrors.Wrapf(sdkerrors.ErrUnknownAddress, "module account %s does not exist", moduleName))
+// GetTotalBurned returns the cumulative amount burned by the schedule.
+func (k Keeper) GetTotalBurned(ctx context.Context) (math.Int, error) {
+	total, err := k.TotalBurned.Get(ctx)
+	if errors.Is(err, collections.ErrNotFound) {
+		return math.ZeroInt(), nil
 	}
-
-	return k.bankKeeper.GetAllBalances(ctx, addr)
+	return total, err
 }
 
-// GetTotalModuleAccountBalance returns total balance of given module accounts
-func (k Keeper) GetTotalModuleAccountBalance(ctx sdk.Context, moduleNames ...string) sdk.Coins {
-	var balance sdk.Coins
-
-	for _, moduleName := range moduleNames {
-		balance = balance.Add(k.GetModuleAccountBalance(ctx, moduleName)...)
-	}
-
-	return balance
+// ReserveBurnAddress returns the address of the reserve_burn escrow module account.
+func (k Keeper) ReserveBurnAddress() sdk.AccAddress {
+	return k.accountKeeper.GetModuleAddress(types.ReserveBurnAccount)
 }
 
-// GetLiquidSupply returns the total liquid supply in the system
-func (k Keeper) GetLiquidSupply(ctx sdk.Context) sdk.Coins {
-	totalSupply := k.GetTotalSupply(ctx)
-	unvestedSupply := k.GetUnvestedSupply(ctx)
-	moduleAccountBalance := k.GetTotalModuleAccountBalance(ctx, ModuleAccounts...)
+// Escrow returns the bond-denom balance of the reserve_burn account.
+func (k Keeper) Escrow(ctx context.Context, bondDenom string) math.Int {
+	return k.bankKeeper.GetBalance(ctx, k.ReserveBurnAddress(), bondDenom).Amount
+}
 
-	return totalSupply.Sub(unvestedSupply...).Sub(moduleAccountBalance...)
+// EffectiveSupply returns the bond-denom bank supply minus the burn-address balance,
+// together with both components.
+func (k Keeper) EffectiveSupply(ctx context.Context, bondDenom string) (effective, bankSupply, burnAddrBalance math.Int) {
+	bankSupply = k.bankKeeper.GetSupply(ctx, bondDenom).Amount
+	burnAddrBalance = k.bankKeeper.GetBalance(ctx, types.BurnAddress(), bondDenom).Amount
+	return bankSupply.Sub(burnAddrBalance), bankSupply, burnAddrBalance
+}
+
+// SetBurnState writes the burn configuration and resets progress to the first slot.
+// It is meant for the upgrade handler; the configuration must be complete.
+func (k Keeper) SetBurnState(ctx context.Context, cfg types.BurnConfig) error {
+	if err := cfg.Validate(); err != nil {
+		return fmt.Errorf("invalid burn config: %w", err)
+	}
+	if err := k.BurnConfig.Set(ctx, cfg); err != nil {
+		return err
+	}
+	if err := k.NextBurnSeq.Set(ctx, cfg.FirstSeq); err != nil {
+		return err
+	}
+	return k.TotalBurned.Set(ctx, math.ZeroInt())
+}
+
+func sdkBlockTime(ctx context.Context) int64 {
+	return sdk.UnwrapSDKContext(ctx).BlockTime().Unix()
 }

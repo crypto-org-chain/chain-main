@@ -2,81 +2,58 @@ package keeper_test
 
 import (
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
-	migration "github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/migrations/v2"
-	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
 	sdkmath "cosmossdk.io/math"
-
-	secp256k1 "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
-	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
-func (s *KeeperSuite) TestMigrate1to2_BackfillsPositionsWithDelegatorAddress() {
-	s.setupTier(1)
-
-	now := s.ctx.BlockTime()
-
-	ownerAcc := s.app.AccountKeeper.NewAccountWithAddress(s.ctx, testutil.TestOwner)
-	s.app.AccountKeeper.SetAccount(s.ctx, ownerAcc)
-
-	// Seed positions with empty DelegatorAddress to simulate v1 state.
-	for _, id := range []uint64{1, 2, 5} {
-		pos := types.NewPosition(id, testutil.TestOwner.String(), 1, "", 100, 0, now, true, now)
-		s.Require().NoError(s.keeper.Positions.Set(s.ctx, id, pos))
+func (s *KeeperSuite) TestMigrate2to3() {
+	testCases := []struct {
+		name      string
+		rate      sdkmath.LegacyDec
+		bonusApys []sdkmath.LegacyDec
+		wantRate  sdkmath.LegacyDec
+		wantApys  []sdkmath.LegacyDec
+	}{
+		{
+			name:      "mainnet values unchanged",
+			rate:      sdkmath.LegacyNewDecWithPrec(3, 2),
+			bonusApys: []sdkmath.LegacyDec{sdkmath.LegacyNewDecWithPrec(2, 2), sdkmath.LegacyNewDecWithPrec(4, 2), sdkmath.LegacyNewDecWithPrec(7, 2)},
+			wantRate:  sdkmath.LegacyNewDecWithPrec(3, 2),
+			wantApys:  []sdkmath.LegacyDec{sdkmath.LegacyNewDecWithPrec(2, 2), sdkmath.LegacyNewDecWithPrec(4, 2), sdkmath.LegacyNewDecWithPrec(7, 2)},
+		},
+		{
+			name:      "values above the cap are clamped",
+			rate:      sdkmath.LegacyOneDec(),
+			bonusApys: []sdkmath.LegacyDec{sdkmath.LegacyNewDecWithPrec(10, 2), sdkmath.LegacyNewDecWithPrec(50, 2), sdkmath.LegacyOneDec()},
+			wantRate:  types.MaxRewardsRate(),
+			wantApys:  []sdkmath.LegacyDec{types.MaxRewardsRate(), types.MaxRewardsRate(), types.MaxRewardsRate()},
+		},
 	}
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			// v2 state: no blocks_per_year, possibly uncapped values written before the cap existed.
+			s.Require().NoError(s.keeper.Params.Set(s.ctx, types.Params{TargetBaseRewardsRate: tc.rate}))
+			for i, apy := range tc.bonusApys {
+				tier := newTestTier(uint32(i + 1))
+				tier.BonusApy = apy
+				s.Require().NoError(s.keeper.Tiers.Set(s.ctx, tier.Id, tier))
+			}
 
-	migrator := keeper.NewMigrator(s.keeper)
-	s.Require().NoError(migrator.Migrate1to2(s.ctx))
+			s.Require().NoError(keeper.NewMigrator(s.keeper).Migrate2to3(s.ctx))
 
-	for _, id := range []uint64{1, 2, 5} {
-		got, err := s.keeper.Positions.Get(s.ctx, id)
-		s.Require().NoError(err)
-		s.Require().Equal(migration.LegacyDelegatorAddress(id), got.DelegatorAddress,
-			"position %d must be backfilled to legacy v1 address", id)
+			params, err := s.keeper.Params.Get(s.ctx)
+			s.Require().NoError(err)
+			s.Require().Equal(types.DefaultBlocksPerYear, params.BlocksPerYear)
+			s.Require().True(tc.wantRate.Equal(params.TargetBaseRewardsRate), "rate %s", params.TargetBaseRewardsRate)
+			s.Require().NoError(params.Validate())
+			for i, want := range tc.wantApys {
+				tier, err := s.keeper.GetTier(s.ctx, uint32(i+1))
+				s.Require().NoError(err)
+				s.Require().True(want.Equal(tier.BonusApy), "tier %d bonus %s", tier.Id, tier.BonusApy)
+				s.Require().NoError(tier.Validate())
+			}
+		})
 	}
-}
-
-func (s *KeeperSuite) TestMigrate1to2_ExitsVestedOwnerPositions() {
-	s.setupTier(1)
-	vals, bondDenom := s.getStakingData()
-	val := vals[0]
-	valAddr := sdk.MustValAddressFromBech32(val.GetOperator())
-	s.setValidatorCommission(valAddr, sdkmath.LegacyZeroDec())
-
-	amount := sdkmath.NewInt(sdk.DefaultPowerReduction.Int64())
-
-	// Regular (non-vesting) owner with a tier position; must survive.
-	regularOwner := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	regularAcc := s.app.AccountKeeper.NewAccountWithAddress(s.ctx, regularOwner)
-	s.app.AccountKeeper.SetAccount(s.ctx, regularAcc)
-	s.Require().NoError(banktestutil.FundAccount(
-		s.ctx, s.app.BankKeeper, regularOwner, sdk.NewCoins(sdk.NewCoin(bondDenom, amount)),
-	))
-	regularPos := s.createLockTierPositionV1(regularOwner, valAddr, amount)
-
-	// Vesting owner with two tier positions.
-	// Both must be deleted by the migration.
-	vestingOwner := s.newVestingOwnerWithBalance(bondDenom, amount, amount.MulRaw(3))
-	commitPos := s.createCommitPositionV1(vestingOwner, val, valAddr, amount)
-	lockPos := s.createLockTierPositionV1(vestingOwner, valAddr, amount)
-
-	s.advanceForRewards(valAddr, bondDenom)
-
-	migrator := keeper.NewMigrator(s.keeper)
-	s.Require().NoError(migrator.Migrate1to2(s.ctx))
-
-	// Both vesting-owned positions deleted.
-	_, err := s.keeper.Positions.Get(s.ctx, commitPos.Id)
-	s.Require().Error(err, "commit-origin vesting position must be deleted")
-	_, err = s.keeper.Positions.Get(s.ctx, lockPos.Id)
-	s.Require().Error(err, "lock-origin vesting position must be deleted")
-
-	// Regular position survives, with DelegatorAddress equal to the legacy
-	// derivation.
-	survived, err := s.keeper.Positions.Get(s.ctx, regularPos.Id)
-	s.Require().NoError(err, "regular position must survive")
-	s.Require().Equal(regularOwner.String(), survived.Owner)
-	s.Require().Equal(migration.LegacyDelegatorAddress(regularPos.Id), survived.DelegatorAddress)
 }
