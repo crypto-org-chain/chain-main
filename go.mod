@@ -15,8 +15,8 @@ require (
 	github.com/cosmos/cosmos-proto v1.0.0-beta.5
 	github.com/cosmos/cosmos-sdk v0.55.1
 	github.com/cosmos/gogoproto v1.7.2
-	github.com/crypto-org-chain/cronos-store/store v0.0.0-20261202170310-8448fdfb48cd
-	github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261202170310-8448fdfb48cd
+	github.com/crypto-org-chain/cronos-store/store v0.0.0-20261210070728-9980a4d633ff
+	github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261210070728-9980a4d633ff
 	github.com/golang/protobuf v1.5.4
 	github.com/google/renameio v1.0.0
 	github.com/gorilla/mux v1.8.1
@@ -359,7 +359,11 @@ replace (
 	github.com/cosmos/cosmos-sdk => github.com/crypto-org-chain/cosmos-sdk v0.50.6-0.20261208085802-1067f555bebf
 	github.com/cosmos/cosmos-sdk/store/v2 => github.com/crypto-org-chain/cosmos-sdk/store/v2 v2.0.0-20261208085802-1067f555bebf
 
-	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261202170310-8448fdfb48cd
+	// release/v1.2.x, fixes fast index reads racing SaveVersion (cosmos/iavl#1172, cosmos/iavl#1174)
+	github.com/cosmos/iavl => github.com/crypto-org-chain/iavl v0.0.0-20261209163303-fce793f358c5
+
+	// v1.10.0 (release/v1.10.x); the submodules have no module-prefixed tags, so pseudo-versions
+	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261210070728-9980a4d633ff
 
 	// branch v11.2.1-rc.2-cronos: v11.2.1-rc.2 plus crypto-org-chain/ibc-go#174
 	github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.0.0-20261210072631-f0f3da2029c1
