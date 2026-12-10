@@ -593,8 +593,9 @@ def test_v9_reserve_burn_survives_export(v8_cluster, tmp_path):
         assert int(r["block_time"]) >= scheduled, r
     assert_supply_after_burns(cluster, first_height=first_height)
 
-    h = _committed_height(cluster)
-    s = _get(cluster, "/chainmain/supply/v1/summary", h)
+    # the first block after the restart can catch up every burn, and the height
+    # before it does not exist on the re-imported chain
+    s = _get(cluster, "/chainmain/supply/v1/summary", int(resumed[-1]["height"]))
     assert s["max_supply_anchor"] == anchor, s
     total_burned = int(s["total_reserve_burned"])
     assert int(s["max_supply"]) == int(anchor) - total_burned, s
