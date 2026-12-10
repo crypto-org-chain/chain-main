@@ -12,6 +12,8 @@ import (
 	"github.com/grpc-ecosystem/grpc-gateway/runtime"
 	"github.com/spf13/cobra"
 
+	"cosmossdk.io/core/appmodule"
+
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/codec"
 	cdctypes "github.com/cosmos/cosmos-sdk/codec/types"
@@ -19,7 +21,11 @@ import (
 	"github.com/cosmos/cosmos-sdk/types/module"
 )
 
-var _ module.AppModuleBasic = AppModuleBasic{}
+var (
+	_ module.AppModuleBasic     = AppModuleBasic{}
+	_ appmodule.AppModule       = AppModule{}
+	_ appmodule.HasBeginBlocker = AppModule{}
+)
 
 // ----------------------------------------------------------------------------
 // AppModuleBasic
@@ -45,8 +51,11 @@ func (AppModuleBasic) RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {}
 // RegisterInterfaces registers the module's interface types
 func (a AppModuleBasic) RegisterInterfaces(_ cdctypes.InterfaceRegistry) {}
 
+// ConsensusVersion is the x/supply consensus version.
+const ConsensusVersion = 2
+
 // ConsensusVersion implements AppModule/ConsensusVersion.
-func (a AppModuleBasic) ConsensusVersion() uint64 { return 1 }
+func (a AppModuleBasic) ConsensusVersion() uint64 { return ConsensusVersion }
 
 // DefaultGenesis returns the capability module's default genesis state.
 func (AppModuleBasic) DefaultGenesis(cdc codec.JSONCodec) json.RawMessage {
@@ -66,7 +75,6 @@ func (AppModuleBasic) ValidateGenesis(cdc codec.JSONCodec,
 
 // RegisterGRPCGatewayRoutes registers the gRPC Gateway routes for the capability module.
 func (AppModuleBasic) RegisterGRPCGatewayRoutes(clientCtx client.Context, mux *runtime.ServeMux) {
-	//nolint: staticcheck
 	err := types.RegisterQueryHandlerClient(context.Background(), mux, types.NewQueryClient(clientCtx))
 	if err != nil {
 		panic(err)
@@ -102,10 +110,19 @@ func NewAppModule(keeper keeper.Keeper) AppModule {
 	}
 }
 
-// RegisterServices registers query server.
+// RegisterServices registers the query server and store migrations.
 func (am AppModule) RegisterServices(cfg module.Configurator) {
-	//nolint: staticcheck
 	types.RegisterQueryServer(cfg.QueryServer(), am.keeper)
+
+	m := keeper.NewMigrator(am.keeper)
+	if err := cfg.RegisterMigration(types.ModuleName, 1, m.Migrate1to2); err != nil {
+		panic(fmt.Errorf("failed to register %s migration 1->2: %w", types.ModuleName, err))
+	}
+}
+
+// BeginBlock runs due reserve burns and checks the supply cap.
+func (am AppModule) BeginBlock(ctx context.Context) error {
+	return am.keeper.BeginBlocker(ctx)
 }
 
 // IsAppModule implements the appmodule.AppModule interface.
@@ -121,13 +138,18 @@ func (am AppModule) InitGenesis(ctx sdk.Context, cdc codec.JSONCodec, gs json.Ra
 	// Initialize global index to index in genesis state
 	cdc.MustUnmarshalJSON(gs, &genState)
 
-	am.keeper.InitGenesis(ctx, genState)
+	if err := am.keeper.InitGenesis(ctx, genState); err != nil {
+		panic(fmt.Errorf("failed to initialize %s genesis: %w", types.ModuleName, err))
+	}
 
 	return []abci.ValidatorUpdate{}
 }
 
 // ExportGenesis returns the capability module's exported genesis state as raw JSON bytes.
 func (am AppModule) ExportGenesis(ctx sdk.Context, cdc codec.JSONCodec) json.RawMessage {
-	genState := am.keeper.ExportGenesis(ctx)
+	genState, err := am.keeper.ExportGenesis(ctx)
+	if err != nil {
+		panic(fmt.Errorf("failed to export %s genesis: %w", types.ModuleName, err))
+	}
 	return cdc.MustMarshalJSON(genState)
 }

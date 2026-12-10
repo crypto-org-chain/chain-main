@@ -41,7 +41,6 @@ type Keeper struct {
 	// RedelegationMappings maps a redelegation unbonding id to the tier position id that issued the redelegation.
 	RedelegationMappings *collections.IndexedMap[uint64, uint64, RedelegationMappingsIndexes]
 
-	mintKeeper         types.MintKeeper
 	stakingKeeper      types.StakingKeeper
 	accountKeeper      types.AccountKeeper
 	bankKeeper         types.BankKeeper
@@ -52,7 +51,6 @@ func NewKeeper(
 	cdc codec.BinaryCodec,
 	storeService storetypes.KVStoreService,
 	authority string,
-	mintKeeper types.MintKeeper,
 	stakingKeeper types.StakingKeeper,
 	accountKeeper types.AccountKeeper,
 	bankKeeper types.BankKeeper,
@@ -60,10 +58,6 @@ func NewKeeper(
 ) Keeper {
 	if addr := accountKeeper.GetModuleAddress(types.RewardsPoolName); addr == nil {
 		panic(fmt.Sprintf("the %s module account has not been set", types.RewardsPoolName))
-	}
-
-	if mintKeeper == nil {
-		panic("mint keeper is nil")
 	}
 
 	if stakingKeeper == nil {
@@ -87,7 +81,6 @@ func NewKeeper(
 		cdc:                      cdc,
 		storeService:             storeService,
 		authority:                authority,
-		mintKeeper:               mintKeeper,
 		stakingKeeper:            stakingKeeper,
 		accountKeeper:            accountKeeper,
 		bankKeeper:               bankKeeper,

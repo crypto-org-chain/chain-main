@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	apptestutil "github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
@@ -15,7 +16,6 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	v1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
@@ -671,7 +671,7 @@ func (s *KeeperSuite) TestCustomTally_TierKeeperError() {
 
 	// Set up a voter with a vote in the store.
 	addr := sdk.AccAddress([]byte("error_tier_voter____"))
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, addr,
+	err := apptestutil.FundAccount(s.ctx, s.app.BankKeeper, addr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, sdkmath.NewInt(1000))))
 	s.Require().NoError(err)
 	s.insertVote(testProposalID, addr, yesVoteOpts())
@@ -705,7 +705,7 @@ func (s *KeeperSuite) TestCustomTally_MultiplePositionsSameValidator() {
 	// Position 2: 5000 tokens on the same validator.
 	lockAmt2 := sdkmath.NewInt(5000)
 	_, bondDenom := s.getStakingData()
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2)))
+	err := apptestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2)))
 	s.Require().NoError(err)
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 	_, err = msgServer.LockTier(s.ctx, &types.MsgLockTier{

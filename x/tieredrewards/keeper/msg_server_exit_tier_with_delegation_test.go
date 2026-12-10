@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -10,7 +11,6 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgExitTierWithDelegation_Basic() {
@@ -544,7 +544,7 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitLeavesNonBondDenomDu
 	// Inject dust directly onto the position's delegator account.
 	dustDenom := "dust"
 	dustAmount := sdkmath.NewInt(123)
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
 		sdk.NewCoins(sdk.NewCoin(dustDenom, dustAmount))))
 
 	positionAmount, err := s.keeper.GetPositionAmount(s.ctx, pos)

@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	apptestutil "github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
@@ -11,7 +12,6 @@ import (
 
 	secp256k1 "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgTierRedelegate_Basic() {
@@ -509,7 +509,7 @@ func (s *KeeperSuite) TestMsgTierRedelegate_MultiplePositionsNoTransitiveBlock()
 
 	// pos1 locks on validator A.
 	owner1 := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner1,
+	s.Require().NoError(apptestutil.FundAccount(s.ctx, s.app.BankKeeper, owner1,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount))))
 	resp1, err := msgServer.LockTier(s.ctx, &types.MsgLockTier{
 		Owner:            owner1.String(),
@@ -522,7 +522,7 @@ func (s *KeeperSuite) TestMsgTierRedelegate_MultiplePositionsNoTransitiveBlock()
 
 	// pos2 locks on validator B.
 	owner2 := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner2,
+	s.Require().NoError(apptestutil.FundAccount(s.ctx, s.app.BankKeeper, owner2,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount))))
 	resp2, err := msgServer.LockTier(s.ctx, &types.MsgLockTier{
 		Owner:            owner2.String(),
