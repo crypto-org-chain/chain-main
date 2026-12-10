@@ -22,10 +22,12 @@ from pystarport.ports import api_port, rpc_port
 
 from .test_upgrade import edit_chain_program, init_cosmovisor, post_init, upgrade
 from .test_upgrade_v9 import (
+    BURN_ADDRESS,
     RESERVE_ADDRESS,
     RESERVE_PER_BURN,
     RESERVE_PERIOD,
     RESERVE_TOTAL,
+    assert_supply_after_burns,
     assert_v9_pre_upgrade_positions_lifecycle,
     setup_pre_v9_tier_positions,
 )
@@ -57,7 +59,6 @@ PREFUND = RESERVE_TOTAL - LOCKED
 VESTING_PERIOD = 86400
 
 ESCROW = module_address("reserve_burn")
-BURN_ADDRESS = "cro1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqtcgxmv"
 REWARDS_POOL = module_address("rewards_pool")
 POOL_FUNDING = 10_000_000_000
 DELEGATION = 1_000_000_000_000
@@ -271,6 +272,7 @@ def _assert_burned(cluster, records, amounts):
             assert not shortfalls, (r, shortfalls)
         else:
             assert [int(ev["burned"]) for ev in shortfalls] == [burned], (r, shortfalls)
+    assert_supply_after_burns(cluster, records)
 
 
 def _assert_cap_holds(cluster, upgrade_height, last_height):
