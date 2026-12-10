@@ -75,14 +75,14 @@ func (suite *AppTestSuite) TestV9UpgradeMigratesIBCChannels() {
 			_, ok = chainApp.IBCKeeper.ClientV2Keeper.GetClientCounterparty(ctx, endpoint.ChannelID)
 			suite.Require().True(ok)
 
-			// IBC v2 has no router: the msg server panics on the nil router, and baseapp recovers and reverts the tx.
-			v2Timeout := uint64(endpoint.Chain.GetContext().BlockTime().Add(time.Hour).Unix())
+			// IBC v2 has no router: a valid v2 timeout reaches the nil router, which panics, and baseapp reverts the tx.
+			v2Timeout := uint64(ctx.BlockTime().Add(time.Hour).Unix())
 			aliased := transfertypes.NewMsgTransferAliased(
 				endpoint.ChannelConfig.PortID, endpoint.ChannelID, ibctesting.TestCoin,
 				endpoint.Chain.SenderAccount.GetAddress().String(), path.EndpointB.Chain.SenderAccount.GetAddress().String(), clienttypes.ZeroHeight(), v2Timeout, "",
 			)
 			_, err = endpoint.Chain.SendMsgs(aliased)
-			suite.Require().ErrorContains(err, "recovered")
+			suite.Require().ErrorContains(err, "nil pointer dereference")
 			ctx = endpoint.Chain.GetContext()
 			seq, ok = chainApp.IBCKeeper.ChannelKeeperV2.GetNextSequenceSend(ctx, endpoint.ChannelID)
 			suite.Require().True(ok)
