@@ -265,14 +265,14 @@ schema = 3
     version = "v0.0.24"
     hash = "sha256-4vUukHONOjNn0qfQr4esK6TWfPWsIp+rbdz65og84lw="
   [mod."github.com/crypto-org-chain/cronos-store/memiavl"]
-    version = "v0.0.0-20261202224826-e972919f9ff9"
-    hash = "sha256-H2I8Z5LFwIdBCeOtqE0XeiRwVTbPNAUU7H0L70IXbTA="
+    version = "v0.0.0-20261210070728-9980a4d633ff"
+    hash = "sha256-/1uDIgynvC3iSDqisKvSZQO4iKs7xiCMWxqV5wGODak="
     replaced = "github.com/crypto-org-chain/cronos-store/memiavl"
   [mod."github.com/crypto-org-chain/cronos-store/store"]
-    version = "v0.0.0-20261202224826-e972919f9ff9"
+    version = "v0.0.0-20261210070728-9980a4d633ff"
     hash = "sha256-+tzHnY9JHsl3VcmxfYyTNLe2GumlnEEgc8vVAt706lw="
   [mod."github.com/crypto-org-chain/cronos-store/versiondb"]
-    version = "v0.0.0-20261202224826-e972919f9ff9"
+    version = "v0.0.0-20261210070728-9980a4d633ff"
     hash = "sha256-kCwtN4p7H/twmbWXkl/zlQmtl0IqoufdUAMrM9Dx4V8="
   [mod."github.com/danieljoos/wincred"]
     version = "v1.2.3"
