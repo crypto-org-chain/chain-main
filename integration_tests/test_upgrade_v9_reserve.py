@@ -279,7 +279,7 @@ def _assert_burned(cluster, records, amounts):
             assert not shortfalls, (r, shortfalls)
         else:
             assert [int(ev["burned"]) for ev in shortfalls] == [burned], (r, shortfalls)
-    assert_supply_after_burns(cluster, records)
+    assert_supply_after_burns(cluster)
 
 
 def _assert_cap_holds(cluster, upgrade_height, last_height):
@@ -591,7 +591,7 @@ def test_v9_reserve_burn_survives_export(v8_cluster, tmp_path):
         scheduled = int(r["scheduled_time"])
         assert scheduled == start + (int(r["seq"]) - 1) * period, r
         assert int(r["block_time"]) >= scheduled, r
-    assert_supply_after_burns(cluster, records, first_height=first_height)
+    assert_supply_after_burns(cluster, first_height=first_height)
 
     h = _committed_height(cluster)
     s = _get(cluster, "/chainmain/supply/v1/summary", h)
@@ -641,6 +641,15 @@ def test_v9_reserve_burn_state_syncs(v8_cluster, tmp_path):
     last_seq = int(status["config"]["last_seq"])
     assert next_seq + 2 <= last_seq, "burns must remain after the sync"
 
+    def comparable(path, rsp):
+        if path.endswith("/reserve_burn"):
+            # DUE vs FUTURE is computed from the serving node's latest block time
+            done = "BURN_SLOT_STATUS_DONE"
+            rsp["schedule"] = [
+                dict(s, status=s["status"] == done) for s in rsp["schedule"]
+            ]
+        return rsp
+
     def assert_same(h):
         for path in (
             "/chainmain/supply/v1/reserve_burn",
@@ -649,7 +658,8 @@ def test_v9_reserve_burn_state_syncs(v8_cluster, tmp_path):
             f"/cosmos/auth/v1beta1/accounts/{ESCROW}",
             f"/cosmos/bank/v1beta1/balances/{RESERVE_ADDRESS}",
         ):
-            assert _get(cluster, path, h, node=i) == _get(cluster, path, h), (h, path)
+            synced = comparable(path, _get(cluster, path, h, node=i))
+            assert synced == comparable(path, _get(cluster, path, h)), (h, path)
 
     assert_same(restored + 1)
     reserve = _get(cluster, f"/cosmos/auth/v1beta1/accounts/{RESERVE_ADDRESS}", node=i)

@@ -579,22 +579,24 @@ def _supply_query(cli, *args):
     )
 
 
-def _rest_at(cluster, path, height):
+def _rest_at(cluster, path, height=None):
     rsp = requests.get(
         f"http://127.0.0.1:{api_port(cluster.base_port(0))}{path}",
-        headers={"x-cosmos-block-height": str(height)},
+        headers={"x-cosmos-block-height": str(height)} if height else {},
         timeout=10,
     )
     rsp.raise_for_status()
     return rsp.json()
 
 
-def assert_supply_after_burns(cluster, records, first_height=None):
-    """At the height of each burn, the supply queries agree with bank and with the
-    burn record, and bank supply fell by exactly what that block burned. `records`
-    must start at the first burn. On a chain restarted from an export, first_height
-    is its initial height: earlier burns only count towards the totals."""
+def assert_supply_after_burns(cluster, first_height=None):
+    """At the height of every burn so far, the supply queries agree with bank and
+    with the burn records, and bank supply fell by exactly what that block burned.
+    On a chain restarted from an export, first_height is its initial height:
+    earlier burns only count towards the totals."""
     escrow = module_address("reserve_burn")
+    # every record, since one block can run several burns
+    records = _rest_at(cluster, "/chainmain/supply/v1/reserve_burn/records")["records"]
 
     def bank_supply(h):
         path = f"/cosmos/bank/v1beta1/supply/by_denom?denom={DENOM}"
@@ -684,7 +686,7 @@ def assert_v9_reserve_burn(cluster, ctx):
         assert len(events) == 1, (r, events)
         assert int(events[0]["burned"]) == RESERVE_PER_BURN, events[0]
         assert int(events[0]["due"]) == RESERVE_PER_BURN, events[0]
-    assert_supply_after_burns(cluster, records)
+    assert_supply_after_burns(cluster)
 
     status = _supply_query(cli, "reserve-burn")
     summary = _supply_query(cli, "summary")
