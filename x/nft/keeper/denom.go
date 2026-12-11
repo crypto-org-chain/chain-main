@@ -1,13 +1,12 @@
-// Copyright (c) 2016-2021 Shanghai Bianjie AI Technology Inc. (licensed under the Apache License, Version 2.0)
-// Modifications Copyright (c) 2021-present Cronos.org (licensed under the Apache License, Version 2.0)
+// Cronos.com Chain Copyright 2018-present Cronos.com
 package keeper
 
 import (
 	"github.com/crypto-org-chain/chain-main/v8/x/nft/types"
 
 	sdkerrors "cosmossdk.io/errors"
-	storetypes "cosmossdk.io/store/types"
 
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 

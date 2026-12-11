@@ -33,7 +33,7 @@ func (k Keeper) topUpBaseRewards(ctx context.Context) error {
 		return nil
 	}
 
-	totalBonded, err := k.stakingKeeper.TotalBondedTokens(ctx)
+	totalBonded, err := k.stakingKeeper.TotalValidatorPower(ctx)
 	if err != nil {
 		panic(fmt.Sprintf("failed to get total bonded tokens: %v", err))
 	}
@@ -43,13 +43,7 @@ func (k Keeper) topUpBaseRewards(ctx context.Context) error {
 		panic(fmt.Sprintf("failed to get bond denom: %v", err))
 	}
 
-	mintParams, err := k.mintKeeper.GetParams(ctx)
-	if err != nil {
-		panic(fmt.Sprintf("failed to get mint params: %v", err))
-	}
-
-	blocksPerYear := mintParams.BlocksPerYear
-
+	blocksPerYear := params.BlocksPerYear
 	if blocksPerYear == 0 {
 		k.logger(ctx).Error("blocks per year is 0, skipping base rewards top up")
 		return nil
@@ -95,19 +89,23 @@ func (k Keeper) topUpBaseRewards(ctx context.Context) error {
 
 	poolAddr := k.accountKeeper.GetModuleAddress(types.RewardsPoolName)
 	poolBalance := k.bankKeeper.GetBalance(ctx, poolAddr, bondDenom)
-	topUpAmount := shortFallAmount
-	if poolBalance.Amount.IsZero() {
-		k.logger(ctx).Error("base rewards pool is empty, cannot top up validator rewards",
-			"shortfall", shortFallAmount.String(),
-		)
-		return nil
-	}
-	if poolBalance.Amount.LT(shortFallAmount) {
-		k.logger(ctx).Error("base rewards pool has insufficient funds, distributing remaining balance",
+	topUpAmount := math.MinInt(shortFallAmount, poolBalance.Amount)
+	if topUpAmount.LT(shortFallAmount) {
+		k.logger(ctx).Error("base rewards pool cannot cover the shortfall",
 			"shortfall", shortFallAmount.String(),
 			"pool_balance", poolBalance.Amount.String(),
 		)
-		topUpAmount = poolBalance.Amount
+		if err := sdkCtx.EventManager().EmitTypedEvent(&types.EventBaseRewardsShortfall{
+			Target:      sdk.NewCoin(bondDenom, targetStakersRewardPerBlock.TruncateInt()),
+			FeePortion:  sdk.NewCoin(bondDenom, defaultStakersRewardPerBlock.TruncateInt()),
+			Paid:        sdk.NewCoin(bondDenom, topUpAmount),
+			PoolBalance: poolBalance,
+		}); err != nil {
+			return err
+		}
+	}
+	if !topUpAmount.IsPositive() {
+		return nil
 	}
 
 	err = k.bankKeeper.SendCoinsFromModuleToModule(ctx, types.RewardsPoolName, distributiontypes.ModuleName, sdk.NewCoins(sdk.NewCoin(bondDenom, topUpAmount)))
@@ -143,6 +141,9 @@ func (k Keeper) topUpBaseRewards(ctx context.Context) error {
 	}
 
 	return sdkCtx.EventManager().EmitTypedEvent(&types.EventBaseRewardsTopUp{
-		TopUp: sdk.NewCoin(bondDenom, topUpAmount),
+		TopUp:            sdk.NewCoin(bondDenom, topUpAmount),
+		Target:           sdk.NewCoin(bondDenom, targetStakersRewardPerBlock.TruncateInt()),
+		FeePortion:       sdk.NewCoin(bondDenom, defaultStakersRewardPerBlock.TruncateInt()),
+		PoolBalanceAfter: sdk.NewCoin(bondDenom, poolBalance.Amount.Sub(topUpAmount)),
 	})
 }

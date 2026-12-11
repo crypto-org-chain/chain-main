@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	apptestutil "github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
@@ -12,7 +13,6 @@ import (
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
@@ -457,7 +457,7 @@ func (s *KeeperSuite) TestTransferDelegationFromPosition_OwnerHasExistingDelegat
 
 	// Give the owner a personal delegation on the same validator.
 	personalAmount := sdkmath.NewInt(5000)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, ownerAddr,
+	err := apptestutil.FundAccount(s.ctx, s.app.BankKeeper, ownerAddr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, personalAmount)))
 	s.Require().NoError(err)
 
@@ -502,7 +502,7 @@ func (s *KeeperSuite) TestTransferDelegationFromPosition_VestingOwnerForcedExitW
 	vestingAcc, err := vestingtypes.NewPermanentLockedAccount(baseAcc, lockedCoins)
 	s.Require().NoError(err)
 	s.app.AccountKeeper.SetAccount(s.ctx, vestingAcc)
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner, lockedCoins))
+	s.Require().NoError(apptestutil.FundAccount(s.ctx, s.app.BankKeeper, owner, lockedCoins))
 
 	// 1. Create a delegation from the vesting account.
 	_, err = s.app.StakingKeeper.Delegate(s.ctx, owner, lockedAmount, stakingtypes.Unbonded, val, true)

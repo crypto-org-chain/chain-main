@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
+import requests
 from dateutil.parser import isoparse
 from pystarport.cluster import SUPERVISOR_CONFIG_FILE
 from pystarport.ports import rpc_port
@@ -19,9 +20,24 @@ from .test_upgrade_v8 import (
     assert_v8_no_vesting_owned_positions,
     assert_v8_precreated_position_delegator_vesting_acc_lifecycle,
     assert_v8_vesting_acc_owned_positions_exited,
-    assert_v8_vesting_filter_active,
+    assert_vesting_filter_active,
     setup_pre_v8_upgrade,
 )
+from .test_upgrade_v9 import (
+    assert_v9_deleted_trees_dropped,
+    assert_v9_deleted_trees_present,
+    assert_v9_localhost_transfers,
+    assert_v9_mldsa_client_update,
+    assert_v9_mldsa_defaults,
+    assert_v9_pre_upgrade_positions_lifecycle,
+    assert_v9_reserve_burn,
+    oldest_memiavl_snapshot,
+    setup_pre_v9_localhost_transfers,
+    setup_pre_v9_reserve_burn,
+    setup_pre_v9_tier_positions,
+    setup_pre_v9_upgrade,
+)
+from .tieredrewards_helpers import rest_get
 from .utils import (
     approve_proposal,
     assert_expedited_gov_params,
@@ -29,11 +45,16 @@ from .utils import (
     cluster_fixture,
     wait_for_block,
     wait_for_block_time,
+    wait_for_fn,
     wait_for_new_blocks,
     wait_for_port,
 )
 
 pytestmark = pytest.mark.upgrade
+
+# Blocks are ~1s and the cosmovisor voting period is 20s, so this leaves
+# ~20 blocks for the submit tx and any queries before it under load.
+UPGRADE_HEIGHT_MARGIN = 40
 
 
 def edit_chain_program(chain_id, ini_path, callback):
@@ -56,7 +77,7 @@ def _apply_passed_upgrade(cluster, plan_name, target_height):
     upgrade height has fired: assert nodes stopped, validate
     upgrade-info.json on each node, repoint the supervisor + cluster CLI
     at cosmovisor/upgrades/<plan_name>/bin/chain-maind, and wait for the
-    new binary to produce blocks. Both `upgrade` (post-v0.50 SDK gov) and
+    new binary to produce blocks and serve REST. Both `upgrade` (post-v0.50 SDK gov) and
     `upgrade_pre_v50` (legacy gov) share this tail.
     """
     for i in range(2):
@@ -85,6 +106,17 @@ def _apply_passed_upgrade(cluster, plan_name, target_height):
     cluster.cmd = cluster.data_root / f"cosmovisor/upgrades/{plan_name}/bin/chain-maind"
 
     wait_for_block(cluster, target_height + 2, 600)
+    # The REST server can start after the node commits blocks.
+    for i in range(2):
+        wait_for_fn(f"node{i} REST API", lambda: _rest_ready(cluster, i), timeout=60)
+
+
+def _rest_ready(cluster, i):
+    try:
+        rest_get(cluster, "/cosmos/base/tendermint/v1beta1/node_info", i)
+    except requests.RequestException:
+        return False
+    return True
 
 
 def upgrade_pre_v50(
@@ -159,11 +191,11 @@ def upgrade_pre_v50(
 
 def upgrade(cluster, plan_name, title=None, summary=None):
     """Submit, pass, and execute a software-upgrade proposal targeting
-    `plan_name` at block_height + 30. After the upgrade height fires:
+    `plan_name` at block_height + UPGRADE_HEIGHT_MARGIN. After the upgrade height fires:
     asserts both nodes stopped, validates upgrade-info.json on each,
     repoints the supervisor + cluster CLI at
     cosmovisor/upgrades/<plan_name>/bin/chain-maind, and waits for the
-    new binary to produce blocks. Returns the upgrade height.
+    new binary to produce blocks and serve REST. Returns the upgrade height.
 
     Uses the post-v0.50 cosmos-sdk gov proposal API. For pre-v0.50
     chains (v1-v6 in this repo's upgrade chain), use upgrade_pre_v50.
@@ -171,7 +203,7 @@ def upgrade(cluster, plan_name, title=None, summary=None):
     title = title or f"{plan_name} upgrade"
     summary = summary or f"Upgrade to {plan_name}"
 
-    target_height = cluster.block_height() + 30
+    target_height = cluster.block_height() + UPGRADE_HEIGHT_MARGIN
     print(f"propose {plan_name} upgrade plan at", target_height)
 
     rsp = cluster.gov_propose_since_cosmos_sdk_v0_50(
@@ -187,7 +219,7 @@ def upgrade(cluster, plan_name, title=None, summary=None):
     )
     assert rsp["code"] == 0, rsp["raw_log"]
 
-    approve_proposal(cluster, rsp, msg=",/cosmos.upgrade.v1beta1.MsgSoftwareUpgrade")
+    approve_proposal(cluster, rsp, msg="/cosmos.upgrade.v1beta1.MsgSoftwareUpgrade")
 
     wait_for_block(cluster, target_height)
     time.sleep(1)
@@ -197,9 +229,10 @@ def upgrade(cluster, plan_name, title=None, summary=None):
     return target_height
 
 
-def init_cosmovisor(data):
+def init_cosmovisor(data, start="v5"):
     """
-    build and setup cosmovisor directory structure in devnet's data directory
+    build and setup cosmovisor directory structure in devnet's data directory;
+    the genesis binary is the `start` release of upgrade-test.nix
     """
     cosmovisor = data / "cosmovisor"
     cosmovisor.mkdir()
@@ -207,6 +240,9 @@ def init_cosmovisor(data):
         [
             "nix-build",
             Path(__file__).parent / "upgrade-test.nix",
+            "--argstr",
+            "from",
+            start,
             "-o",
             cosmovisor / "upgrades",
         ],
@@ -256,14 +292,26 @@ def get_proposal_id_legacy(rsp, msg=",/cosmos.gov.v1.MsgExecLegacyContent"):
     return ev["proposal_id"]
 
 
+MEMIAVL = "memiavl"
+COSMOVISOR_CONFIGS = {
+    MEMIAVL: "cosmovisor.jsonnet",
+    "iavl": "cosmovisor-iavl.jsonnet",
+}
+
+
+@pytest.fixture
+def store_backend(request):
+    return getattr(request, "param", MEMIAVL)
+
+
 # use function scope to re-initialize for each test case
 @pytest.fixture(scope="function")
-def cosmovisor_cluster(worker_index, pytestconfig, tmp_path_factory):
+def cosmovisor_cluster(worker_index, pytestconfig, tmp_path_factory, store_backend):
     "override cluster fixture for this test module"
     data = tmp_path_factory.mktemp("data")
     init_cosmovisor(data)
     yield from cluster_fixture(
-        Path(__file__).parent / "configs/cosmovisor.jsonnet",
+        Path(__file__).parent / "configs" / COSMOVISOR_CONFIGS[store_backend],
         worker_index,
         data,
         post_init=post_init,
@@ -295,7 +343,7 @@ def test_cosmovisor(cosmovisor_cluster):
     """
     cluster = cosmovisor_cluster
     height = cluster.block_height()
-    target_height = height + 15
+    target_height = height + UPGRADE_HEIGHT_MARGIN
     print("upgrade height", target_height)
     plan_name = "v2.0.0"
     rsp = cluster.gov_propose_legacy(
@@ -330,9 +378,19 @@ def test_cosmovisor(cosmovisor_cluster):
     wait_for_block(cluster, target_height + 2, 480)
 
 
-def test_manual_upgrade_all(cosmovisor_cluster):
-    # test_manual_upgrade(cosmovisor_cluster)
+def assert_store_backends(cluster, memiavl):
+    want = "memiavl" if memiavl else "IAVL"
+    for i in range(2):
+        current = cluster.home(i) / "data/memiavl.db/current"
+        assert current.is_dir() == memiavl, f"node{i} must run {want}"
+    versiondb = (cluster.home(0) / "data/versiondb").is_dir()
+    assert versiondb == memiavl, f"node0 must {'' if memiavl else 'not '}run versiondb"
+
+
+@pytest.mark.parametrize("store_backend", COSMOVISOR_CONFIGS, indirect=True)
+def test_manual_upgrade_all(cosmovisor_cluster, store_backend, tmp_path):
     cluster = cosmovisor_cluster
+    memiavl = store_backend == MEMIAVL
     edit_chain_program(
         cluster.chain_id,
         cluster.data_dir / SUPERVISOR_CONFIG_FILE,
@@ -345,10 +403,11 @@ def test_manual_upgrade_all(cosmovisor_cluster):
     time.sleep(5)  # FIXME the port seems still exists for a while after process stopped
     wait_for_port(rpc_port(cluster.config["validators"][0]["base_port"]))
     wait_for_new_blocks(cluster, 1)
+    assert_store_backends(cluster, memiavl)
 
     cli = cluster.cosmos_cli()
     # v6 upgrade
-    target_height = cluster.block_height() + 15
+    target_height = cluster.block_height() + UPGRADE_HEIGHT_MARGIN
     gov_param_before_v6 = cli.query_params("gov")
     consensus_block_param_before_v6 = json.loads(
         cli.query_params_subspace("baseapp", "BlockParams")
@@ -412,6 +471,10 @@ def test_manual_upgrade_all(cosmovisor_cluster):
     )
 
     assert_v6_circuit_is_working(cli, cluster)
+    community = cluster.address("community")
+    # The app may not have committed the latest CometBFT block yet.
+    v6_height = cluster.block_height() - 1
+    v6_balance = cluster.cosmos_cli(i=0).balance(community, height=v6_height)
 
     # v7 upgrade (lands on v7.2.0)
     upgrade(cluster, "v7", summary="Upgrade to v7 with inflation module")
@@ -428,7 +491,34 @@ def test_manual_upgrade_all(cosmovisor_cluster):
     assert_v8_vesting_acc_owned_positions_exited(cluster, v8_ctx)
     assert_v8_precreated_position_delegator_vesting_acc_lifecycle(cluster, v8_ctx)
     assert_v8_no_vesting_owned_positions(cluster)
-    assert_v8_vesting_filter_active(cluster)
+    assert_vesting_filter_active(cluster, "permanent-locked-account-post-upgrade")
+
+    # v9 upgrade
+    if memiavl:
+        assert_v9_deleted_trees_present(cluster)
+    v9_ctx = setup_pre_v9_upgrade(cluster, tmp_path)
+    v9_tier_ctx = setup_pre_v9_tier_positions(cluster)
+    v9_ibc_ctx = setup_pre_v9_localhost_transfers(cluster)
+    v9_reserve_ctx = setup_pre_v9_reserve_burn(cluster, tmp_path)
+    upgrade(cluster, "v9", summary="v9 Cosmos SDK v0.55 and CometBFT v0.40")
+    status = cluster.status()
+    node_info = status.get("NodeInfo") or status.get("node_info")
+    # CometBFT v0.40.0 still reports 0.39.0
+    assert node_info["version"] == "0.39.0", node_info
+    wait_for_new_blocks(cluster, 2)
+    assert_vesting_filter_active(cluster, "permanent-locked-account-post-v9")
+    assert_v9_mldsa_client_update(cluster, v9_ctx, tmp_path)
+    assert_v9_mldsa_defaults(cluster, v9_ctx, tmp_path)
+    assert_v9_pre_upgrade_positions_lifecycle(cluster, v9_tier_ctx)
+    assert_v9_localhost_transfers(cluster, v9_ibc_ctx)
+    assert_v9_reserve_burn(cluster, v9_reserve_ctx)
+    if memiavl:
+        assert_v9_deleted_trees_dropped(cluster)
+        # memiavl has pruned v6_height by now, so only versiondb can serve it.
+        assert (
+            oldest_memiavl_snapshot(cluster) > v6_height
+        ), f"memiavl still serves height {v6_height}, so versiondb is untested"
+    assert cluster.cosmos_cli(i=0).balance(community, height=v6_height) == v6_balance
 
 
 def test_cancel_upgrade(cluster):
@@ -454,7 +544,7 @@ def test_cancel_upgrade(cluster):
         },
     )
     assert rsp["code"] == 0, rsp["raw_log"]
-    approve_proposal(cluster, rsp, msg=",/cosmos.upgrade.v1beta1.MsgSoftwareUpgrade")
+    approve_proposal(cluster, rsp, msg="/cosmos.upgrade.v1beta1.MsgSoftwareUpgrade")
 
     print("cancel upgrade plan")
     rsp = cluster.gov_propose_since_cosmos_sdk_v0_50(
@@ -467,7 +557,7 @@ def test_cancel_upgrade(cluster):
         },
     )
     assert rsp["code"] == 0, rsp["raw_log"]
-    approve_proposal(cluster, rsp, msg=",/cosmos.upgrade.v1beta1.MsgCancelUpgrade")
+    approve_proposal(cluster, rsp, msg="/cosmos.upgrade.v1beta1.MsgCancelUpgrade")
 
     # wait for blocks after upgrade, should success since upgrade is canceled
     wait_for_block(cluster, upgrade_height + 2)

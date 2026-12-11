@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -10,7 +11,6 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
@@ -261,7 +261,7 @@ func (s *KeeperSuite) TestMsgCommitDelegationToTier_ExactlyFundedOwner() {
 	commitAmount := sdkmath.NewInt(1_000_000)
 
 	owner := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner,
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, owner,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, commitAmount))))
 
 	val, err := s.app.StakingKeeper.GetValidator(s.ctx, valAddr)
@@ -315,7 +315,7 @@ func (s *KeeperSuite) TestMsgCommitDelegationToTier_CreatesDelegatorAuthAccount(
 
 	commitAmount := sdkmath.NewInt(1_000_000)
 	owner := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner,
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, owner,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, commitAmount))))
 
 	val, err := s.app.StakingKeeper.GetValidator(s.ctx, valAddr)
@@ -376,7 +376,7 @@ func (s *KeeperSuite) TestMsgCommitDelegationToTier_VestingAccountNotAllowed() {
 	vestingAcc, err := vestingtypes.NewPermanentLockedAccount(baseAcc, lockedCoins)
 	s.Require().NoError(err)
 	s.app.AccountKeeper.SetAccount(s.ctx, vestingAcc)
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner, lockedCoins))
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, owner, lockedCoins))
 
 	_, err = s.app.StakingKeeper.Delegate(s.ctx, owner, lockedAmount, stakingtypes.Unbonded, val, true)
 	s.Require().NoError(err)
