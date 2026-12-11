@@ -79,6 +79,24 @@ func (s *IntegrationTestSuite) waitBlocks(count int) {
 	}
 }
 
+// waitForBonusRewards waits until the position has accrued a non-zero bonus; at a
+// 10% APY a small position needs several seconds before the bonus truncates above zero.
+func (s *IntegrationTestSuite) waitForBonusRewards(val *network.Validator, positionID string) {
+	s.T().Helper()
+	const maxBlocks = 150
+	for range maxBlocks {
+		s.waitBlocks(1)
+		var resp tieredrewardstypes.QueryEstimatePositionRewardsResponse
+		s.mustExecQuery(val, func() (sdktestutil.BufferWriter, error) {
+			return tieredrewardstestutil.QueryEstimatePositionRewardsExec(val.ClientCtx, positionID)
+		}, &resp)
+		if resp.BonusRewards.AmountOf(s.cfg.BondDenom).IsPositive() {
+			return
+		}
+	}
+	s.FailNow("no bonus rewards accrued", "position %s after %d blocks", positionID, maxBlocks)
+}
+
 func (s *IntegrationTestSuite) mustExecQuery(val *network.Validator, exec func() (sdktestutil.BufferWriter, error), resp proto.Message) {
 	bz, err := exec()
 	s.Require().NoError(err)
@@ -213,6 +231,15 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 		s.mustExecQuery(val, func() (sdktestutil.BufferWriter, error) {
 			return tieredrewardstestutil.QueryParamsExec(val.ClientCtx)
 		}, &paramsResp)
+
+		// The genesis target rate is zero, so there is no base outflow and no runway figure.
+		var runwayResp tieredrewardstypes.QueryRewardsPoolRunwayResponse
+		s.mustExecQuery(val, func() (sdktestutil.BufferWriter, error) {
+			return tieredrewardstestutil.QueryRewardsPoolRunwayExec(val.ClientCtx)
+		}, &runwayResp)
+		s.Require().Equal(s.cfg.BondDenom, runwayResp.PoolBalance.Denom)
+		s.Require().True(runwayResp.BaseOutflowPerDay.IsZero())
+		s.Require().Equal(int64(-1), runwayResp.BaseRunwayDays)
 		s.Require().True(paramsResp.Params.TargetBaseRewardsRate.Equal(sdkmath.LegacyZeroDec()))
 
 		var tiersResp tieredrewardstypes.QueryTiersResponse
@@ -222,7 +249,7 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 		s.Require().Len(tiersResp.Tiers, 1)
 		s.Require().Equal(tieredrewardstestutil.TestTierID, tiersResp.Tiers[0].Id)
 		s.Require().Equal(tieredrewardstestutil.TestExitDuration, tiersResp.Tiers[0].ExitDuration)
-		s.Require().True(tiersResp.Tiers[0].BonusApy.Equal(sdkmath.LegacyOneDec()))
+		s.Require().True(tiersResp.Tiers[0].BonusApy.Equal(tieredrewardstypes.MaxRewardsRate()))
 
 		poolBalance := s.mustQueryRewardsPoolBalances(val)
 		s.Require().True(poolBalance.AmountOf(s.cfg.BondDenom).IsPositive(), "rewards pool should be funded at genesis")
@@ -233,7 +260,7 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 			return tieredrewardstestutil.UpdateParamsProposalExec(
 				val.ClientCtx,
 				owner,
-				`{"target_base_rewards_rate":"0.03"}`,
+				`{"target_base_rewards_rate":"0.03","blocks_per_year":"6311520"}`,
 				s.proposalArgs("update tieredrewards params", "ensure params JSON is parsed", deposit, "tieredrewards-update-params")...,
 			)
 		})
@@ -249,7 +276,7 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 			return tieredrewardstestutil.UpdateParamsProposalExec(
 				val.ClientCtx,
 				owner,
-				`{"target_base_rewards_rate":"0.04"}`,
+				`{"target_base_rewards_rate":"0.04","blocks_per_year":"6311520"}`,
 				append(
 					[]string{"--expedited=true"},
 					s.proposalArgs(
@@ -271,7 +298,7 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 		s.Require().True(ok)
 		s.Require().True(expeditedMsg.Params.TargetBaseRewardsRate.Equal(sdkmath.LegacyMustNewDecFromStr("0.04")))
 
-		addTierPath := s.writeTempJSON("add-tier.json", `{"id":2,"exit_duration":"1s","bonus_apy":"0.50","min_lock_amount":"2000000","close_only":false}`)
+		addTierPath := s.writeTempJSON("add-tier.json", `{"id":2,"exit_duration":"1s","bonus_apy":"0.05","min_lock_amount":"2000000","close_only":false}`)
 		addTierTx := s.mustExecTx(val, func() (sdktestutil.BufferWriter, error) {
 			return tieredrewardstestutil.AddTierProposalExec(
 				val.ClientCtx,
@@ -285,14 +312,14 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 		s.Require().True(ok)
 		s.Require().Equal(uint32(2), addTierMsg.Tier.Id)
 		s.Require().Equal(time.Second, addTierMsg.Tier.ExitDuration)
-		s.Require().True(addTierMsg.Tier.BonusApy.Equal(sdkmath.LegacyMustNewDecFromStr("0.50")))
+		s.Require().True(addTierMsg.Tier.BonusApy.Equal(sdkmath.LegacyMustNewDecFromStr("0.05")))
 		s.Require().True(addTierMsg.Tier.MinLockAmount.Equal(sdkmath.NewInt(2_000_000)))
 
 		updateTierTx := s.mustExecTx(val, func() (sdktestutil.BufferWriter, error) {
 			return tieredrewardstestutil.UpdateTierProposalExec(
 				val.ClientCtx,
 				owner,
-				`{"id":1,"exit_duration":"1s","bonus_apy":"0.75","min_lock_amount":"3000000","close_only":true}`,
+				`{"id":1,"exit_duration":"1s","bonus_apy":"0.07","min_lock_amount":"3000000","close_only":true}`,
 				s.proposalArgs("update tier", "ensure inline tier JSON is parsed", deposit, "tieredrewards-update-tier")...,
 			)
 		})
@@ -301,7 +328,7 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 		s.Require().True(ok)
 		s.Require().Equal(tieredrewardstestutil.TestTierID, updateTierMsg.Tier.Id)
 		s.Require().True(updateTierMsg.Tier.CloseOnly)
-		s.Require().True(updateTierMsg.Tier.BonusApy.Equal(sdkmath.LegacyMustNewDecFromStr("0.75")))
+		s.Require().True(updateTierMsg.Tier.BonusApy.Equal(sdkmath.LegacyMustNewDecFromStr("0.07")))
 		s.Require().True(updateTierMsg.Tier.MinLockAmount.Equal(sdkmath.NewInt(3_000_000)))
 
 		deleteTierTx := s.mustExecTx(val, func() (sdktestutil.BufferWriter, error) {
@@ -384,13 +411,7 @@ func (s *IntegrationTestSuite) TestTieredRewardsCLI() {
 	})
 
 	s.Run("rewards claim and redelegate", func() {
-		s.waitBlocks(1)
-
-		var estimateRewardsResp tieredrewardstypes.QueryEstimatePositionRewardsResponse
-		s.mustExecQuery(val, func() (sdktestutil.BufferWriter, error) {
-			return tieredrewardstestutil.QueryEstimatePositionRewardsExec(val.ClientCtx, "0")
-		}, &estimateRewardsResp)
-		s.Require().True(estimateRewardsResp.BonusRewards.AmountOf(s.cfg.BondDenom).IsPositive())
+		s.waitForBonusRewards(val, "0")
 
 		s.mustExecTx(val, func() (sdktestutil.BufferWriter, error) {
 			return tieredrewardstestutil.ClaimTierRewardsExec(

@@ -45,14 +45,14 @@ func (k Keeper) computeSegmentBonus(pos types.PositionState, tier types.Tier, se
 		TruncateInt()
 }
 
-func (k Keeper) sufficientBonusPoolBalance(ctx context.Context, bonus sdk.Coins) error {
+func (k Keeper) sufficientBonusPoolBalance(ctx context.Context, bonus sdk.Coin) error {
 	if bonus.IsZero() {
 		return nil
 	}
 
 	poolAddr := k.accountKeeper.GetModuleAddress(types.RewardsPoolName)
-	poolBalance := k.bankKeeper.GetAllBalances(ctx, poolAddr)
-	if !poolBalance.IsAllGTE(bonus) {
+	poolBalance := k.bankKeeper.GetBalance(ctx, poolAddr, bonus.Denom)
+	if poolBalance.IsLT(bonus) {
 		return errorsmod.Wrapf(types.ErrInsufficientBonusPool,
 			"bonus: %s, pool balance: %s",
 			bonus.String(), poolBalance.String())

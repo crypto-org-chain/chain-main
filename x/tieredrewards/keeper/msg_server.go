@@ -491,11 +491,9 @@ func (ms msgServer) WithdrawFromTier(ctx context.Context, msg *types.MsgWithdraw
 		return nil, errorsmod.Wrap(sdkerrors.ErrInvalidAddress, "invalid delegator address")
 	}
 
-	balances := ms.bankKeeper.SpendableCoins(ctx, delAddr)
-	if !balances.IsZero() {
-		if err := ms.bankKeeper.SendCoins(ctx, delAddr, ownerAddr, balances); err != nil {
-			return nil, err
-		}
+	balances, err := ms.sweepBondDenom(ctx, delAddr, ownerAddr)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := ms.deletePosition(ctx, pos.Position, nil); err != nil {
@@ -567,12 +565,9 @@ func (ms msgServer) ExitTierWithDelegation(ctx context.Context, msg *types.MsgEx
 			return nil, errorsmod.Wrap(sdkerrors.ErrInvalidAddress, "invalid delegator address")
 		}
 
-		// sweeps any remaining dust if any (usually zero)
-		balances := ms.bankKeeper.SpendableCoins(ctx, delAddr)
-		if !balances.IsZero() {
-			if err := ms.bankKeeper.SendCoins(ctx, delAddr, ownerAddr, balances); err != nil {
-				return nil, err
-			}
+		// sweeps any remaining bond denom dust if any (usually zero)
+		if _, err := ms.sweepBondDenom(ctx, delAddr, ownerAddr); err != nil {
+			return nil, err
 		}
 
 		if err := ms.deletePosition(ctx, pos.Position, &ValidatorTransition{PreviousAddress: validator}); err != nil {

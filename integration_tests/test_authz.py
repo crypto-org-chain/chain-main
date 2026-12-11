@@ -26,6 +26,7 @@ from .utils import (
     exec_tx_by_grantee,
     find_log_event_attrs,
     grant_authorization,
+    pay_fee,
     query_command,
     query_delegation_amount,
     query_total_reward_amount,
@@ -221,8 +222,7 @@ class TestAuthzModule:
             granter_address,
             broadcast_mode=SYNC_BROADCASTING,
         )
-        # wait for some reward
-        wait_for_new_blocks(cluster_temp, 2)
+        pay_fee(cluster_temp, grantee_address)
         granter_balance_bef_rewards_withdrawal = cluster_temp.balance(granter_address)
 
         grant_authorization(

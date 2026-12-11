@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -10,7 +11,6 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgExitTierWithDelegation_Basic() {
@@ -527,12 +527,11 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitNearTotalSlash() {
 	s.Require().Error(err, "position's delegation should be fully removed after full exit")
 }
 
-// TestMsgExitTierWithDelegation_FullExitSweepsNonBondDenomDust verifies that
-// stray coins on the position's delegator account are swept to the owner when
-// a full exit deletes the position. Dust shouldn't exist in practice (delegation
-// transfer moves shares, not coins; rewards route to the owner), but the
-// handler is defensively tolerant.
-func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitSweepsNonBondDenomDust() {
+// TestMsgExitTierWithDelegation_FullExitLeavesNonBondDenomDust verifies that
+// non-bond coins on the position's delegator account stay there when a full
+// exit deletes the position. Anyone can send them, so the exit must not pay
+// for them.
+func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitLeavesNonBondDenomDust() {
 	lockAmount := sdkmath.NewInt(10000)
 	pos := s.setupNewTierPosition(lockAmount, true)
 	_, bondDenom := s.getStakingData()
@@ -545,10 +544,8 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitSweepsNonBondDenomDu
 	// Inject dust directly onto the position's delegator account.
 	dustDenom := "dust"
 	dustAmount := sdkmath.NewInt(123)
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
 		sdk.NewCoins(sdk.NewCoin(dustDenom, dustAmount))))
-
-	dustBefore := s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom)
 
 	positionAmount, err := s.keeper.GetPositionAmount(s.ctx, pos)
 	s.Require().NoError(err)
@@ -562,12 +559,10 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitSweepsNonBondDenomDu
 	s.Require().NoError(err)
 	s.Require().True(resp.FullExit, "full exit expected")
 
-	dustAfter := s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom)
-	s.Require().True(dustAfter.Amount.Equal(dustBefore.Amount.Add(dustAmount)),
-		"owner should have received the dust on full exit sweep")
-
-	s.Require().True(s.app.BankKeeper.GetAllBalances(s.ctx, posDelAddr).IsZero(),
-		"position's delegator account should be empty after sweep")
+	s.Require().True(s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom).IsZero(),
+		"owner should not receive non-bond dust on full exit")
+	s.Require().True(s.app.BankKeeper.GetBalance(s.ctx, posDelAddr, dustDenom).Amount.Equal(dustAmount),
+		"non-bond dust should stay on the position's delegator account")
 }
 
 func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExit_PreservesLockedVestingAmount() {

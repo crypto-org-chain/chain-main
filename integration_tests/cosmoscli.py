@@ -8,9 +8,31 @@ import time
 import durations
 import requests
 from pystarport import cluster, cosmoscli
+from pystarport.utils import parse_amount
+
+
+def loads_tx_output(out):
+    "parse a tx response, skipping the gas estimate printed before it by --gas auto"
+    if isinstance(out, bytes):
+        out = out.decode()
+    return json.loads(out[out.index("{") :])
 
 
 class CosmosCLI(cosmoscli.CosmosCLI):
+    def distribution_community(self):
+        # Nothing mints into the pool: it is "pool": null until fees are taxed.
+        res = json.loads(
+            self.raw(
+                "query",
+                "distribution",
+                "community-pool",
+                output="json",
+                node=self.node_rpc,
+            )
+        )
+        pool = res.get("pool") or []
+        return parse_amount(pool[0]) if pool else 0
+
     def _event_query_tx_for_with_retry(self, txhash, attempts=3):
         for attempt in range(attempts):
             try:
@@ -63,7 +85,7 @@ class CosmosCLI(cosmoscli.CosmosCLI):
             **kwargs,
         )
         if wait_tx:
-            rsp = json.loads(rsp)
+            rsp = loads_tx_output(rsp)
             rsp = self._event_query_tx_for_with_retry(rsp["txhash"])
         return rsp
 
@@ -264,7 +286,7 @@ class CosmosCLI(cosmoscli.CosmosCLI):
             "chain_id": self.chain_id,
             "node": self.node_rpc,
         }
-        rsp = json.loads(
+        rsp = loads_tx_output(
             self.raw(
                 "tx",
                 "bank",
@@ -523,7 +545,7 @@ class ClusterCLI(cluster.ClusterCLI):
         )
 
     def tx(self, *args, i=0, wait_tx=True, **kwargs):
-        return self.cosmos_cli(i).tx(*args, wait_tx, **kwargs)
+        return self.cosmos_cli(i).tx(*args, wait_tx=wait_tx, **kwargs)
 
     def submit_gov_proposal(self, proposer, i=0, **kwargs):
         return self.cosmos_cli(i).submit_gov_proposal(proposer, **kwargs)

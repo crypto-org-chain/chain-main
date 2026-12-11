@@ -32,6 +32,7 @@ func GetQueryCmd() *cobra.Command {
 		GetCmdQueryAllTierPositions(),
 		GetCmdQueryTiers(),
 		GetCmdQueryRewardsPoolBalances(),
+		GetCmdQueryRewardsPoolRunway(),
 		GetCmdQueryEstimatePositionRewards(),
 		GetCmdQueryVotingPowerByOwner(),
 		GetCmdQueryTotalDelegatedVotingPower(),
@@ -246,6 +247,17 @@ func GetCmdQueryRewardsPoolBalances() *cobra.Command {
 		"Query the rewards pool balance",
 		func(ctx context.Context, _ client.Context, queryClient types.QueryClient, _ []string) (proto.Message, error) {
 			return queryClient.RewardsPoolBalances(ctx, &types.QueryRewardsPoolBalancesRequest{})
+		},
+	)
+}
+
+func GetCmdQueryRewardsPoolRunway() *cobra.Command {
+	return newQueryCmd(
+		"rewards-pool-runway",
+		cobra.NoArgs,
+		"Query how many days the rewards pool pays base rewards at the target rate, ignoring fees and bonuses",
+		func(ctx context.Context, _ client.Context, queryClient types.QueryClient, _ []string) (proto.Message, error) {
+			return queryClient.RewardsPoolRunway(ctx, &types.QueryRewardsPoolRunwayRequest{})
 		},
 	)
 }
