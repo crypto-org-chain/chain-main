@@ -26,6 +26,7 @@
 - [#1298](https://github.com/crypto-org-chain/chain-main/pull/1298) disable ICS-721
 - [#1310](https://github.com/crypto-org-chain/chain-main/pull/1310) chore(integration_tests): build upgrade-test binaries from source via flakes.
 - [#1336](https://github.com/crypto-org-chain/chain-main/pull/1336) chore(deps): pin cronos-store to v1.10.0 and iavl to crypto-org-chain release/v1.2.x
+- [#1337](https://github.com/crypto-org-chain/chain-main/pull/1337) chore(deps): pin ibc-go to v11.2.1-rc.2-cronos, see `doc/release-notes/v9.md`.
 
 ## v7.1.0
 

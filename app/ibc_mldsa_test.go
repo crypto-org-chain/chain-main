@@ -1,7 +1,6 @@
 package app_test
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"time"
@@ -14,25 +13,18 @@ import (
 	cmtversion "github.com/cometbft/cometbft/proto/tendermint/version"
 	cmttypes "github.com/cometbft/cometbft/types"
 	"github.com/cometbft/cometbft/version"
-	dbm "github.com/cosmos/cosmos-db"
 	"github.com/cosmos/gogoproto/proto"
 	"github.com/crypto-org-chain/chain-main/v8/app"
-	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	transfertypes "github.com/lfdt-ibc/ibc-go/v11/modules/apps/transfer/types"
 	clienttypes "github.com/lfdt-ibc/ibc-go/v11/modules/core/02-client/types"
-	channeltypes "github.com/lfdt-ibc/ibc-go/v11/modules/core/04-channel/types"
 	commitmenttypes "github.com/lfdt-ibc/ibc-go/v11/modules/core/23-commitment/types"
 	"github.com/lfdt-ibc/ibc-go/v11/modules/core/exported"
 	ibckeeper "github.com/lfdt-ibc/ibc-go/v11/modules/core/keeper"
 	ibctm "github.com/lfdt-ibc/ibc-go/v11/modules/light-clients/07-tendermint"
 	ibctesting "github.com/lfdt-ibc/ibc-go/v11/testing"
 
-	"cosmossdk.io/log/v2"
-
 	"github.com/cosmos/cosmos-sdk/baseapp"
 	"github.com/cosmos/cosmos-sdk/client"
-	"github.com/cosmos/cosmos-sdk/client/flags"
-	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
 
@@ -358,21 +350,9 @@ func (suite *AppTestSuite) TestTransferOverMLDSACounterparty() {
 
 	for _, tc := range testCases {
 		suite.Run(tc.name, func() {
-			t := suite.T()
-			coord := &ibctesting.Coordinator{T: t, CurrentTime: fixtureTrustedTime, Chains: make(map[string]*ibctesting.TestChain)}
-
-			var chainApp *app.ChainApp
-			chain := ibctesting.NewCustomAppTestChain(t, coord, testutil.ChainID, func() (ibctesting.TestingApp, map[string]json.RawMessage) {
-				chainApp = app.New(log.NewNopLogger(), dbm.NewMemDB(), true, simtestutil.AppOptionsMap{flags.FlagHome: t.TempDir()})
-				return ibcTestingApp{chainApp}, chainApp.DefaultGenesis()
-			})
-			valSet, signers := validatorSet(tc.keys)
-			counterparty := ibctesting.NewTestChainWithValSet(t, coord, counterpartyChainID, valSet, signers)
-			coord.Chains[chain.ChainID] = chain
-			coord.Chains[counterparty.ChainID] = counterparty
-
-			path := ibctesting.NewTransferPath(chain, counterparty)
-			path.Setup()
+			chainApp, path := suite.newTransferPath(tc.keys)
+			chain, counterparty := path.EndpointA.Chain, path.EndpointB.Chain
+			valSet := counterparty.Vals
 
 			if tc.rotatedKeys != nil {
 				var rotatedSigners map[string]cmttypes.PrivValidator
@@ -387,23 +367,12 @@ func (suite *AppTestSuite) TestTransferOverMLDSACounterparty() {
 			}
 
 			user := chain.SenderAccount.GetAddress()
-			counterpartyUser := counterparty.SenderAccount.GetAddress()
-			transfer := func(from *ibctesting.Endpoint, sender, receiver sdk.AccAddress, timeoutHeight clienttypes.Height) channeltypes.Packet {
-				msg := transfertypes.NewMsgTransfer(
-					from.ChannelConfig.PortID, from.ChannelID, ibctesting.TestCoin, sender.String(), receiver.String(), timeoutHeight, 0, "",
-				)
-				res, err := from.Chain.SendMsgs(msg)
-				suite.Require().NoError(err)
-				packet, err := ibctesting.ParseV1PacketFromEvents(res.Events)
-				suite.Require().NoError(err)
-				return packet
-			}
 			balance := func(addr sdk.AccAddress, denom string) sdk.Coin {
 				return chainApp.BankKeeper.GetBalance(chain.GetContext(), addr, denom)
 			}
 
 			// Receiving proves the packet commitment against a counterparty header.
-			packet := transfer(path.EndpointB, counterpartyUser, user, counterparty.GetTimeoutHeight())
+			packet := suite.transfer(path.EndpointB, counterparty.GetTimeoutHeight())
 			suite.Require().NoError(path.RelayPacket(packet))
 			voucher := transfertypes.NewDenom(
 				ibctesting.TestCoin.Denom, transfertypes.NewHop(path.EndpointA.ChannelConfig.PortID, path.EndpointA.ChannelID),
@@ -411,7 +380,7 @@ func (suite *AppTestSuite) TestTransferOverMLDSACounterparty() {
 			suite.Require().Equal(ibctesting.TestCoin.Amount, balance(user, voucher).Amount)
 
 			// Acknowledging proves the acknowledgement against a counterparty header.
-			packet = transfer(path.EndpointA, user, counterpartyUser, counterparty.GetTimeoutHeight())
+			packet = suite.transfer(path.EndpointA, counterparty.GetTimeoutHeight())
 			suite.Require().NoError(path.RelayPacket(packet))
 			suite.Require().False(chainApp.IBCKeeper.ChannelKeeper.HasPacketCommitment(
 				chain.GetContext(), packet.SourcePort, packet.SourceChannel, packet.Sequence,
@@ -424,7 +393,7 @@ func (suite *AppTestSuite) TestTransferOverMLDSACounterparty() {
 			timeoutHeight := clienttypes.NewHeight(
 				clienttypes.ParseChainID(counterparty.ChainID), uint64(counterparty.ProposedHeader.Height),
 			)
-			packet = transfer(path.EndpointA, user, counterpartyUser, timeoutHeight)
+			packet = suite.transfer(path.EndpointA, timeoutHeight)
 			suite.Require().NoError(path.EndpointA.UpdateClient())
 			suite.Require().NoError(path.EndpointA.TimeoutPacket(packet))
 			suite.Require().Equal(beforeTimeout, balance(user, ibctesting.TestCoin.Denom))

@@ -365,8 +365,8 @@ replace (
 	// v1.10.0 (release/v1.10.x); the submodules have no module-prefixed tags, so pseudo-versions
 	github.com/crypto-org-chain/cronos-store/memiavl => github.com/crypto-org-chain/cronos-store/memiavl v0.0.0-20261210070728-9980a4d633ff
 
-	// v11.2.0 on SDK v0.55, without main's channel v11 store migration and transfer aliasing
-	github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.2.0-sdk-v0.55
+	// branch v11.2.1-rc.2-cronos: v11.2.1-rc.2 plus crypto-org-chain/ibc-go#174 and #175
+	github.com/lfdt-ibc/ibc-go/v11 => github.com/crypto-org-chain/ibc-go/v11 v11.0.0-20261210160052-4a4269e05780
 )
 
 replace (
