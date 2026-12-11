@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -10,17 +11,28 @@ import (
 
 	secp256k1 "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
 	distrtypes "github.com/cosmos/cosmos-sdk/x/distribution/types"
 	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
+// peekNextPositionId returns what the next position ID will be without
+// advancing the sequence; used to compute the position's delegator address
+// before the position is actually created.
+func (s *KeeperSuite) peekNextPositionId() uint64 {
+	s.T().Helper()
+	id, err := s.keeper.NextPositionId.Peek(s.ctx)
+	s.Require().NoError(err)
+	return id
+}
+
 // fundRewardsPool funds the rewards pool with the given amount.
 func (s *KeeperSuite) fundRewardsPool(amount sdkmath.Int, denom string) {
 	s.T().Helper()
 	coins := sdk.NewCoins(sdk.NewCoin(denom, amount))
-	err := banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, coins)
+	err := testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, types.RewardsPoolName, coins)
 	s.Require().NoError(err)
 }
 
@@ -57,7 +69,7 @@ func (s *KeeperSuite) setupNewTierPosition(lockAmount sdkmath.Int, triggerExitIm
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 
 	freshAddr := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, freshAddr,
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, freshAddr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount)))
 	s.Require().NoError(err)
 
@@ -84,7 +96,7 @@ func (s *KeeperSuite) setupNewTierPositionWithDelegator(lockAmount sdkmath.Int, 
 
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
 		sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount)))
 	s.Require().NoError(err)
 
@@ -107,7 +119,7 @@ func (s *KeeperSuite) setupNewTierPositionWithDelegator(lockAmount sdkmath.Int, 
 func (s *KeeperSuite) fundRandomAddr(denom string, amount sdkmath.Int) sdk.AccAddress {
 	s.T().Helper()
 	addr := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, addr,
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, addr,
 		sdk.NewCoins(sdk.NewCoin(denom, amount)))
 	s.Require().NoError(err)
 	return addr
@@ -132,7 +144,7 @@ func (s *KeeperSuite) allocateRewardsToValidator(valAddr sdk.ValAddress, amount 
 
 	// Fund the distribution module account so it can back the allocation.
 	rewardCoins := sdk.NewCoins(sdk.NewCoin(denom, amount))
-	err := banktestutil.FundModuleAccount(s.ctx, s.app.BankKeeper, distrtypes.ModuleName, rewardCoins)
+	err := testutil.FundModuleAccount(s.ctx, s.app.BankKeeper, distrtypes.ModuleName, rewardCoins)
 	s.Require().NoError(err)
 
 	// Allocate through distribution so the rewards show up in WithdrawDelegationRewards.
@@ -289,7 +301,7 @@ func (s *KeeperSuite) getPositionAmount(pos types.PositionState) sdkmath.Int {
 func (s *KeeperSuite) slashRedelegationCompletely(pos types.PositionState) types.PositionState {
 	s.T().Helper()
 
-	del, err := s.keeper.GetDelegation(s.ctx, pos.Id)
+	del, err := s.keeper.GetDelegation(s.ctx, pos.DelegatorAddress)
 	s.Require().NoError(err)
 	s.Require().NotNil(del)
 	s.Require().NoError(s.app.StakingKeeper.RemoveDelegation(s.ctx, *del))
@@ -301,4 +313,26 @@ func (s *KeeperSuite) slashRedelegationCompletely(pos types.PositionState) types
 	updated, err := s.keeper.GetPositionState(s.ctx, pos.Id)
 	s.Require().NoError(err)
 	return updated
+}
+
+func (s *KeeperSuite) convertPosDelAccToVestingAcc(delAddr sdk.AccAddress, bondDenom string, amount sdkmath.Int) {
+	s.T().Helper()
+
+	// Source the dust into the address from the rewards pool.
+	s.fundRewardsPool(amount, bondDenom)
+	s.Require().NoError(s.app.BankKeeper.SendCoinsFromModuleToAccount(
+		s.ctx, types.RewardsPoolName, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, amount)),
+	))
+
+	// Replace the BaseAccount with a vesting account
+	existing := s.app.AccountKeeper.GetAccount(s.ctx, delAddr)
+	s.Require().NotNil(existing)
+	baseAcc, ok := existing.(*authtypes.BaseAccount)
+	s.Require().True(ok, "expected BaseAccount at position delegator address")
+
+	plva, err := vestingtypes.NewPermanentLockedAccount(
+		baseAcc, sdk.NewCoins(sdk.NewCoin(bondDenom, amount)),
+	)
+	s.Require().NoError(err)
+	s.app.AccountKeeper.SetAccount(s.ctx, plva)
 }

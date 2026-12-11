@@ -46,7 +46,12 @@ func NewTestGenesisState(codec codec.Codec, genesisState map[string]json.RawMess
 		Address: acc.GetAddress().String(),
 		Coins:   sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, sdkmath.NewInt(100000000000000))),
 	}
-	return genesisStateWithValSet(codec, genesisState, valSet, []authtypes.GenesisAccount{acc}, balance)
+	faucet := authtypes.NewBaseAccount(FaucetAddress(), nil, 0, 0)
+	faucetBalance := banktypes.Balance{
+		Address: faucet.GetAddress().String(),
+		Coins:   sdk.NewCoins(sdk.NewCoin(sdk.DefaultBondDenom, FaucetGenesisAmount())),
+	}
+	return genesisStateWithValSet(codec, genesisState, valSet, []authtypes.GenesisAccount{acc, faucet}, balance, faucetBalance)
 }
 
 func genesisStateWithValSet(codec codec.Codec, genesisState app.GenesisState,

@@ -24,9 +24,9 @@ func (t Tier) Validate() error {
 		return fmt.Errorf("bonus apy cannot be negative: %s", t.BonusApy)
 	}
 
-	// Cap BonusApy at 100% to prevent governance from draining the rewards pool.
-	if t.BonusApy.GT(math.LegacyOneDec()) {
-		return fmt.Errorf("bonus apy must not exceed 1.0 (100%%): got %s", t.BonusApy)
+	// Bonuses are paid from the rewards pool; a high APY drains it quickly.
+	if t.BonusApy.GT(MaxRewardsRate()) {
+		return fmt.Errorf("bonus apy must not exceed %s: got %s", MaxRewardsRate(), t.BonusApy)
 	}
 
 	if t.MinLockAmount.IsNil() {

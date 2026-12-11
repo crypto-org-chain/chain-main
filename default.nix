@@ -52,8 +52,8 @@ let
 in
 buildGoApplication rec {
   pname = "chain-maind";
-  version = "v7.1.0";
-  go = buildPackages.go_1_25;
+  version = "v7.2.0";
+  go = buildPackages.go_1_26;
   src = lib.cleanSourceWith {
     name = "src";
     src = lib.sourceByRegex ./. src_regexes;

@@ -1,16 +1,17 @@
 package app
 
 import (
-	ibcante "github.com/cosmos/ibc-go/v10/modules/core/ante"
-	"github.com/cosmos/ibc-go/v10/modules/core/keeper"
 	nfttypes "github.com/crypto-org-chain/chain-main/v8/x/nft-transfer/types"
+	ibcante "github.com/lfdt-ibc/ibc-go/v11/modules/core/ante"
+	"github.com/lfdt-ibc/ibc-go/v11/modules/core/keeper"
 
 	newsdkerrors "cosmossdk.io/errors"
-	circuitante "cosmossdk.io/x/circuit/ante"
 
+	circuitante "github.com/cosmos/cosmos-sdk/contrib/x/circuit/ante"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/cosmos/cosmos-sdk/x/auth/ante"
+	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
 )
 
 // HandlerOptions extend the SDK's AnteHandler options by requiring the IBC
@@ -20,6 +21,7 @@ type HandlerOptions struct {
 
 	IBCKeeper     *keeper.Keeper
 	CircuitKeeper circuitante.CircuitBreaker
+	StakingKeeper *stakingkeeper.Keeper
 }
 
 func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
@@ -28,6 +30,9 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 	}
 	if options.BankKeeper == nil {
 		return nil, newsdkerrors.Wrap(sdkerrors.ErrLogic, "bank keeper is required for AnteHandler")
+	}
+	if options.StakingKeeper == nil {
+		return nil, newsdkerrors.Wrap(sdkerrors.ErrLogic, "staking keeper is required for AnteHandler")
 	}
 	if options.SignModeHandler == nil {
 		return nil, newsdkerrors.Wrap(sdkerrors.ErrLogic, "sign mode handler is required for ante builder")
@@ -45,8 +50,8 @@ func NewAnteHandler(options HandlerOptions) (sdk.AnteHandler, error) {
 		ante.NewValidateBasicDecorator(),
 		ante.NewTxTimeoutHeightDecorator(),
 		ante.NewValidateMemoDecorator(options.AccountKeeper),
-		NewValidateMsgTransferDecorator(),
 		ante.NewConsumeGasForTxSizeDecorator(options.AccountKeeper),
+		NewRestrictFeeDenomsDecorator(options.StakingKeeper),
 		ante.NewDeductFeeDecorator(options.AccountKeeper, options.BankKeeper, options.FeegrantKeeper, options.TxFeeChecker),
 		// SetPubKeyDecorator must be called before all signature verification decorators
 		ante.NewSetPubKeyDecorator(options.AccountKeeper),
@@ -104,6 +109,34 @@ func (vtd ValidateMsgTransferDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, s
 
 		if len(transfer.Receiver) > MaximumReceiverLength {
 			return ctx, newsdkerrors.Wrapf(sdkerrors.ErrInvalidRequest, "receiver length must be less than %d", MaximumReceiverLength)
+		}
+	}
+
+	return next(ctx, tx, simulate)
+}
+
+type RestrictFeeDenomsDecorator struct {
+	stakingKeeper *stakingkeeper.Keeper
+}
+
+func NewRestrictFeeDenomsDecorator(sk *stakingkeeper.Keeper) RestrictFeeDenomsDecorator {
+	return RestrictFeeDenomsDecorator{stakingKeeper: sk}
+}
+
+func (d RestrictFeeDenomsDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, next sdk.AnteHandler) (sdk.Context, error) {
+	feeTx, ok := tx.(sdk.FeeTx)
+	if !ok {
+		return ctx, newsdkerrors.Wrap(sdkerrors.ErrTxDecode, "Tx must be a FeeTx")
+	}
+
+	bondDenom, err := d.stakingKeeper.BondDenom(ctx)
+	if err != nil {
+		return ctx, err
+	}
+
+	for _, coin := range feeTx.GetFee() {
+		if coin.Denom != bondDenom {
+			return ctx, newsdkerrors.Wrapf(sdkerrors.ErrInvalidCoins, "fee denom %s is not allowed, only %s", coin.Denom, bondDenom)
 		}
 	}
 

@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -8,7 +9,6 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestLoadPosition_Delegated() {
@@ -75,7 +75,7 @@ func (s *KeeperSuite) TestLoadPosition_UnbondingComplete() {
 	})
 	s.Require().NoError(err)
 
-	s.completeStakingUnbonding(valAddr, types.GetDelegatorAddress(pos.Id))
+	s.completeStakingUnbonding(valAddr, sdk.MustAccAddressFromBech32(pos.DelegatorAddress))
 
 	pos, err = s.keeper.GetPositionState(s.ctx, pos.Id)
 	s.Require().NoError(err)
@@ -140,7 +140,7 @@ func (s *KeeperSuite) TestPositionAmount_PartiallySlashedUnbonding() {
 	s.Require().NoError(err)
 
 	slashAmount := s.getPositionAmount(pos).QuoRaw(2)
-	s.slashUnbondingEntry(types.GetDelegatorAddress(pos.Id), valAddr, slashAmount)
+	s.slashUnbondingEntry(sdk.MustAccAddressFromBech32(pos.DelegatorAddress), valAddr, slashAmount)
 
 	state, err := s.keeper.GetPositionState(s.ctx, pos.Id)
 	s.Require().NoError(err)
@@ -166,11 +166,11 @@ func (s *KeeperSuite) TestPositionAmount_IncludesOnlyBondDenom() {
 	})
 	s.Require().NoError(err)
 
-	delAddr := types.GetDelegatorAddress(pos.Id)
+	delAddr := sdk.MustAccAddressFromBech32(pos.DelegatorAddress)
 	s.completeStakingUnbonding(valAddr, delAddr)
 
 	// Sprinkle stray dust of a different denom.
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
 		sdk.NewCoins(sdk.NewCoin("dust", sdkmath.NewInt(999)))))
 
 	state, err := s.keeper.GetPositionState(s.ctx, pos.Id)

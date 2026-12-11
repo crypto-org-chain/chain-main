@@ -2,7 +2,31 @@
 
 ## UNRELEASED
 
-*May 8, 2026*
+### Improvements
+
+- [#1329](https://github.com/crypto-org-chain/chain-main/pull/1329) feat!: Cosmos-sdk v0.55 integration, see `doc/release-notes/v9.md`.
+- [#1328](https://github.com/crypto-org-chain/chain-main/pull/1328) feat!: v9 upgrade with cometbft v0.38.26 to verify ML-DSA-65 IBC headers.
+- [#1304](https://github.com/crypto-org-chain/chain-main/pull/1304) feat(upgrade): add module account converter for upgrade.
+- [#1335](https://github.com/crypto-org-chain/chain-main/pull/1335) feat!: zero new minting and 50B Strategic Reserve burn (ADR 008)
+
+### Bugfixes
+
+- [#1330](https://github.com/crypto-org-chain/chain-main/pull/1330) fix(app)!: register the historical `ParameterChangeProposal` content type so proposals stored before the `x/params` module removal decode again. A transaction carrying that content now decodes and is rejected when the governance message is handled instead of by the tx decoder, so it pays a fee and bumps the account sequence.
+- [#1324](https://github.com/crypto-org-chain/chain-main/pull/1324) fix: bound memory of tx search by event queries.
+- [#1325](https://github.com/crypto-org-chain/chain-main/pull/1325) fix(ci): convert integration test coverage with the Go toolchain that built the test binary.
+- [#1305](https://github.com/crypto-org-chain/chain-main/pull/1305) fix(x/tieredrewards): block vesting accounts from creating tier positions.
+- [#1308](https://github.com/crypto-org-chain/chain-main/pull/1308) fix(x/tieredrewards)!: harden position delegator address derivation against pre-creation squatting. 
+- [#1311](https://github.com/crypto-org-chain/chain-main/pull/1311) fix(ci): upgrade nixPkgs to latest 25.11 latest patch.
+- [#1312](https://github.com/crypto-org-chain/chain-main/pull/1312) fix(x/nft): validate denom `Id` (IBC-aware) instead of `Name` in genesis, so denoms with free-form names round-trip through export/import.
+- [#1331](https://github.com/crypto-org-chain/chain-main/pull/1331) fix(x/tieredrewards)!: use bond denom balance for rewards pool check and position withdrawals.
+- [#1332](https://github.com/crypto-org-chain/chain-main/pull/1332) fix(app)!: reject transaction fees in denoms other than the bond denom, disable `MsgDepositValidatorRewardsPool` and `MsgFundCommunityPool` and remove non-bond denoms from distribution state in the v9 upgrade.
+
+### Chores
+
+- [#1298](https://github.com/crypto-org-chain/chain-main/pull/1298) disable ICS-721
+- [#1310](https://github.com/crypto-org-chain/chain-main/pull/1310) chore(integration_tests): build upgrade-test binaries from source via flakes.
+- [#1336](https://github.com/crypto-org-chain/chain-main/pull/1336) chore(deps): pin cronos-store to v1.10.0 and iavl to crypto-org-chain release/v1.2.x
+- [#1337](https://github.com/crypto-org-chain/chain-main/pull/1337) chore(deps): pin ibc-go to v11.2.1-rc.2-cronos, see `doc/release-notes/v9.md`.
 
 ## v7.1.0
 
@@ -15,7 +39,6 @@
 ### Bugfixes
 
 - [#1297](https://github.com/crypto-org-chain/chain-main/pull/1297) feat(x/tieredrewards): fix: remove UpdateBonusCheckpoints call from AddToTierPosition and ExitDelegationFromTier. Disallow AddToTierPosition if position is undelegated.
-
 
 *Apr 25, 2026*
 

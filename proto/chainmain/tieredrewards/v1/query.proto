@@ -51,6 +51,11 @@ service Query {
     option (google.api.http).get = "/chainmain/tieredrewards/v1/rewards_pool_balances";
   }
 
+  // RewardsPoolRunway returns how long the rewards pool can pay base rewards at the target rate.
+  rpc RewardsPoolRunway(QueryRewardsPoolRunwayRequest) returns (QueryRewardsPoolRunwayResponse) {
+    option (google.api.http).get = "/chainmain/tieredrewards/v1/rewards_pool_runway";
+  }
+
   // EstimatePositionRewards estimates pending base and bonus rewards for a position.
   rpc EstimatePositionRewards(QueryEstimatePositionRewardsRequest) returns (QueryEstimatePositionRewardsResponse) {
     option (google.api.http).get = "/chainmain/tieredrewards/v1/estimate_rewards/{position_id}";
@@ -175,6 +180,27 @@ message QueryRewardsPoolBalancesResponse {
     (gogoproto.castrepeated) = "github.com/cosmos/cosmos-sdk/types.Coins",
     (amino.dont_omitempty)   = true
   ];
+}
+
+// QueryRewardsPoolRunwayRequest is the request type for the Query/RewardsPoolRunway RPC method.
+message QueryRewardsPoolRunwayRequest {}
+
+// QueryRewardsPoolRunwayResponse is the response type for the Query/RewardsPoolRunway RPC method.
+message QueryRewardsPoolRunwayResponse {
+  // pool_balance is the rewards pool balance in the bond denom.
+  cosmos.base.v1beta1.Coin pool_balance = 1 [(gogoproto.nullable) = false, (amino.dont_omitempty) = true];
+
+  // base_outflow_per_day is bonded × target_base_rewards_rate / 365, in the bond denom, ignoring fees.
+  string base_outflow_per_day = 2 [
+    (cosmos_proto.scalar)  = "cosmos.Int",
+    (gogoproto.customtype) = "cosmossdk.io/math.Int",
+    (gogoproto.nullable)   = false,
+    (amino.dont_omitempty) = true
+  ];
+
+  // base_runway_days is floor(pool_balance / base_outflow_per_day), or -1 when the outflow is zero.
+  // It counts base rewards only; bonus claims also draw on the pool.
+  int64 base_runway_days = 3;
 }
 
 // QueryEstimatePositionRewardsRequest is the request type for the Query/EstimatePositionRewards RPC method.

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 	"github.com/stretchr/testify/require"
 
@@ -21,7 +22,7 @@ func genesisTier(id uint32) types.Tier {
 
 func genesisPosition(id uint64, tierId uint32) types.Position {
 	now := time.Now()
-	return types.NewPosition(id, testOwner, tierId, 100, 0, now, true, now)
+	return types.NewPosition(id, testOwner, tierId, testutil.DelegatorAddress(testOwnerAddr, id), 100, 0, now, true, now)
 }
 
 func validFullGenesis() types.GenesisState {
@@ -46,16 +47,37 @@ func TestValidateGenesis(t *testing.T) {
 
 	t.Run("valid custom genesis", func(t *testing.T) {
 		genesis := types.GenesisState{
-			Params: types.NewParams(sdkmath.LegacyNewDecWithPrec(3, 2)),
+			Params: types.NewParams(sdkmath.LegacyNewDecWithPrec(3, 2), types.DefaultBlocksPerYear),
 		}
 		require.NoError(t, types.ValidateGenesis(genesis))
 	})
 
 	t.Run("invalid genesis - negative rate", func(t *testing.T) {
 		genesis := types.GenesisState{
-			Params: types.NewParams(sdkmath.LegacyNewDec(-1)),
+			Params: types.NewParams(sdkmath.LegacyNewDec(-1), types.DefaultBlocksPerYear),
 		}
 		require.Error(t, types.ValidateGenesis(genesis))
+	})
+
+	t.Run("caps on rates and blocks_per_year", func(t *testing.T) {
+		aboveCap := sdkmath.LegacyNewDecWithPrec(11, 2)
+		cases := []struct {
+			name   string
+			modify func(*types.GenesisState)
+		}{
+			{name: "target rate above 10%", modify: func(g *types.GenesisState) { g.Params.TargetBaseRewardsRate = aboveCap }},
+			{name: "tier bonus apy above 10%", modify: func(g *types.GenesisState) { g.Tiers[0].BonusApy = aboveCap }},
+			{name: "blocks_per_year zero", modify: func(g *types.GenesisState) { g.Params.BlocksPerYear = 0 }},
+			{name: "blocks_per_year below floor", modify: func(g *types.GenesisState) { g.Params.BlocksPerYear = types.MinBlocksPerYear - 1 }},
+			{name: "blocks_per_year above ceiling", modify: func(g *types.GenesisState) { g.Params.BlocksPerYear = types.MaxBlocksPerYear + 1 }},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				genesis := validFullGenesis()
+				tc.modify(&genesis)
+				require.Error(t, types.ValidateGenesis(genesis))
+			})
+		}
 	})
 
 	t.Run("valid full genesis", func(t *testing.T) {

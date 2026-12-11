@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -10,7 +11,6 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgExitTierWithDelegation_Basic() {
@@ -372,7 +372,7 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_PartialAfterSlash() {
 	s.Require().NoError(err)
 	s.Require().True(posAfter.IsDelegated())
 
-	posDelAddr := types.GetDelegatorAddress(posAfter.Id)
+	posDelAddr := sdk.MustAccAddressFromBech32(posAfter.DelegatorAddress)
 	posStakingDel, err := s.app.StakingKeeper.GetDelegation(s.ctx, posDelAddr, valAddr)
 	s.Require().NoError(err)
 
@@ -429,7 +429,7 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitAfterSlash() {
 
 	valAddr := sdk.MustValAddressFromBech32(pos.Delegation.ValidatorAddress)
 	ownerAddr := sdk.MustAccAddressFromBech32(pos.Owner)
-	posDelAddr := types.GetDelegatorAddress(pos.Id)
+	posDelAddr := sdk.MustAccAddressFromBech32(pos.DelegatorAddress)
 
 	// Slash 10% to create a non-1:1 exchange rate.
 	s.ctx = s.ctx.WithBlockHeight(s.ctx.BlockHeight() + 1)
@@ -485,7 +485,7 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitNearTotalSlash() {
 
 	valAddr := sdk.MustValAddressFromBech32(pos.Delegation.ValidatorAddress)
 	ownerAddr := sdk.MustAccAddressFromBech32(pos.Owner)
-	posDelAddr := types.GetDelegatorAddress(pos.Id)
+	posDelAddr := sdk.MustAccAddressFromBech32(pos.DelegatorAddress)
 
 	// Slash 99% — position token value goes very low but shares remain.
 	s.ctx = s.ctx.WithBlockHeight(s.ctx.BlockHeight() + 1)
@@ -527,12 +527,11 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitNearTotalSlash() {
 	s.Require().Error(err, "position's delegation should be fully removed after full exit")
 }
 
-// TestMsgExitTierWithDelegation_FullExitSweepsNonBondDenomDust verifies that
-// stray coins on the position's delegator account are swept to the owner when
-// a full exit deletes the position. Dust shouldn't exist in practice (delegation
-// transfer moves shares, not coins; rewards route to the owner), but the
-// handler is defensively tolerant.
-func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitSweepsNonBondDenomDust() {
+// TestMsgExitTierWithDelegation_FullExitLeavesNonBondDenomDust verifies that
+// non-bond coins on the position's delegator account stay there when a full
+// exit deletes the position. Anyone can send them, so the exit must not pay
+// for them.
+func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitLeavesNonBondDenomDust() {
 	lockAmount := sdkmath.NewInt(10000)
 	pos := s.setupNewTierPosition(lockAmount, true)
 	_, bondDenom := s.getStakingData()
@@ -540,15 +539,13 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitSweepsNonBondDenomDu
 	s.advancePastExitDuration()
 
 	ownerAddr := sdk.MustAccAddressFromBech32(pos.Owner)
-	posDelAddr := types.GetDelegatorAddress(pos.Id)
+	posDelAddr := sdk.MustAccAddressFromBech32(pos.DelegatorAddress)
 
 	// Inject dust directly onto the position's delegator account.
 	dustDenom := "dust"
 	dustAmount := sdkmath.NewInt(123)
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, posDelAddr,
 		sdk.NewCoins(sdk.NewCoin(dustDenom, dustAmount))))
-
-	dustBefore := s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom)
 
 	positionAmount, err := s.keeper.GetPositionAmount(s.ctx, pos)
 	s.Require().NoError(err)
@@ -562,10 +559,58 @@ func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExitSweepsNonBondDenomDu
 	s.Require().NoError(err)
 	s.Require().True(resp.FullExit, "full exit expected")
 
-	dustAfter := s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom)
-	s.Require().True(dustAfter.Amount.Equal(dustBefore.Amount.Add(dustAmount)),
-		"owner should have received the dust on full exit sweep")
+	s.Require().True(s.app.BankKeeper.GetBalance(s.ctx, ownerAddr, dustDenom).IsZero(),
+		"owner should not receive non-bond dust on full exit")
+	s.Require().True(s.app.BankKeeper.GetBalance(s.ctx, posDelAddr, dustDenom).Amount.Equal(dustAmount),
+		"non-bond dust should stay on the position's delegator account")
+}
 
-	s.Require().True(s.app.BankKeeper.GetAllBalances(s.ctx, posDelAddr).IsZero(),
-		"position's delegator account should be empty after sweep")
+func (s *KeeperSuite) TestMsgExitTierWithDelegation_FullExit_PreservesLockedVestingAmount() {
+	lockAmount := sdkmath.NewInt(10_000)
+	pos := s.setupNewTierPosition(lockAmount, true)
+	owner := sdk.MustAccAddressFromBech32(pos.Owner)
+	valAddr := sdk.MustValAddressFromBech32(pos.Delegation.ValidatorAddress)
+	posDelAddr := sdk.MustAccAddressFromBech32(pos.DelegatorAddress)
+	_, bondDenom := s.getStakingData()
+
+	s.fundRewardsPool(sdkmath.NewInt(1_000_000), bondDenom)
+	s.advancePastExitDuration()
+
+	// simulates that position's delegator address is a vesting account
+	// before the position was even created (possible from v1 legacy positions)
+	dustAmount := sdkmath.NewInt(10)
+	s.convertPosDelAccToVestingAcc(posDelAddr, bondDenom, dustAmount)
+
+	totalBefore := s.app.BankKeeper.GetBalance(s.ctx, posDelAddr, bondDenom).Amount
+	spendableBefore := s.app.BankKeeper.SpendableCoins(s.ctx, posDelAddr).AmountOf(bondDenom)
+	s.Require().True(totalBefore.Equal(dustAmount),
+		"total balance should be just the locked dust — principal lives in the bonded pool, not at delAddr")
+	s.Require().True(spendableBefore.IsZero(),
+		"spendable should be zero — only locked vesting dust at the delegator address")
+
+	positionAmount, err := s.keeper.GetPositionAmount(s.ctx, pos)
+	s.Require().NoError(err)
+
+	msgServer := keeper.NewMsgServerImpl(s.keeper)
+	resp, err := msgServer.ExitTierWithDelegation(s.ctx, &types.MsgExitTierWithDelegation{
+		Owner:      pos.Owner,
+		PositionId: pos.Id,
+		Amount:     positionAmount,
+	})
+	s.Require().NoError(err)
+	s.Require().True(resp.FullExit, "full exit expected")
+
+	_, err = s.keeper.GetPositionState(s.ctx, pos.Id)
+	s.Require().ErrorIs(err, types.ErrPositionNotFound)
+
+	// Owner has the staking delegation back.
+	del, err := s.app.StakingKeeper.GetDelegation(s.ctx, owner, valAddr)
+	s.Require().NoError(err)
+	s.Require().True(del.Shares.Equal(pos.Delegation.Shares),
+		"owner should hold the full delegation shares")
+
+	// Sweep was a no-op - delegation is merely transferred to the owner.
+	posDelBalAfter := s.app.BankKeeper.GetBalance(s.ctx, posDelAddr, bondDenom).Amount
+	s.Require().True(posDelBalAfter.Equal(dustAmount),
+		"the planted locked dust must remain at the delegator address")
 }

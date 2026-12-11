@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -11,7 +12,6 @@ import (
 
 	secp256k1 "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgTierUndelegate_Basic() {
@@ -43,12 +43,12 @@ func (s *KeeperSuite) TestMsgTierUndelegate_Basic() {
 	s.Require().ErrorIs(err, collections.ErrNotFound)
 
 	// The position should have a pending unbonding delegation entry in staking.
-	ubds, err := s.app.StakingKeeper.GetUnbondingDelegations(s.ctx, types.GetDelegatorAddress(pos.Id), 1)
+	ubds, err := s.app.StakingKeeper.GetUnbondingDelegations(s.ctx, sdk.MustAccAddressFromBech32(pos.DelegatorAddress), 1)
 	s.Require().NoError(err)
 	s.Require().NotEmpty(ubds, "position should have a pending unbonding delegation entry")
 
 	// No redelegating-position mapping should exist for a plain undelegate.
-	isRedelegating, err := s.keeper.IsRedelegating(s.ctx, pos.Id)
+	isRedelegating, err := s.keeper.IsRedelegating(s.ctx, pos.DelegatorAddress)
 	s.Require().NoError(err)
 	s.Require().False(isRedelegating, "undelegate must not populate the redelegating-position mapping")
 }
@@ -176,7 +176,7 @@ func (s *KeeperSuite) TestMsgTierUndelegate_UpdatesAmount() {
 	pos, err = s.keeper.GetPositionState(s.ctx, pos.Id)
 	s.Require().NoError(err)
 
-	s.completeStakingUnbonding(valAddr, types.GetDelegatorAddress(pos.Id))
+	s.completeStakingUnbonding(valAddr, sdk.MustAccAddressFromBech32(pos.DelegatorAddress))
 
 	resp, err := msgServer.WithdrawFromTier(s.ctx, &types.MsgWithdrawFromTier{
 		Owner:      addr.String(),
@@ -294,7 +294,7 @@ func (s *KeeperSuite) TestMsgTierUndelegate_ManyPositionsSameValidator() {
 	positionIds := make([]uint64, numPositions)
 	for i := 0; i < numPositions; i++ {
 		owner := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-		s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner,
+		s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, owner,
 			sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount))))
 		resp, err := msgServer.LockTier(s.ctx, &types.MsgLockTier{
 			Owner:                  owner.String(),

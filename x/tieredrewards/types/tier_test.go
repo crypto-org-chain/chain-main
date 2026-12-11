@@ -77,18 +77,26 @@ func TestTier_Validate(t *testing.T) {
 			errContains: "bonus apy cannot be negative",
 		},
 		{
-			name: "bonus apy exactly 100% is valid",
+			name: "bonus apy exactly 10% is valid",
 			modify: func(t *types.Tier) {
-				t.BonusApy = sdkmath.LegacyOneDec()
+				t.BonusApy = sdkmath.LegacyNewDecWithPrec(10, 2)
 			},
 		},
 		{
-			name: "bonus apy above 100% is rejected",
+			name: "bonus apy just above 10% is rejected",
 			modify: func(t *types.Tier) {
-				t.BonusApy = sdkmath.LegacyNewDecWithPrec(101, 2) // 1.01
+				t.BonusApy = sdkmath.LegacyNewDecWithPrec(100001, 6)
 			},
 			wantErr:     true,
-			errContains: "bonus apy must not exceed 1.0",
+			errContains: "bonus apy must not exceed",
+		},
+		{
+			name: "bonus apy of 100% is rejected",
+			modify: func(t *types.Tier) {
+				t.BonusApy = sdkmath.LegacyOneDec()
+			},
+			wantErr:     true,
+			errContains: "bonus apy must not exceed",
 		},
 		{
 			name: "nil min lock amount",
