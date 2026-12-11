@@ -60,9 +60,25 @@ A change to state, its encoding, or tx/msg validation is consensus-breaking. It 
 
 ## Conventions
 
-- Commits/PRs follow Conventional Commits (`fix(x/nft): ...`, `chore(ci): ...`) — see `CONTRIBUTING.md`.
-- User-facing changes get one `CHANGELOG.md` entry under `## UNRELEASED`, in `Improvements`, `Bugfixes` or `Chores`, formatted as `- [#N](https://github.com/crypto-org-chain/chain-main/pull/N) type(scope): description`.
 - Go code is linted with `golangci-lint` (config in `.golangci.yml`); Python with flake8 and black (`.flake8`).
+
+## PR titles and changelog
+
+PRs are usually squash-merged, so the PR title becomes the commit message on `master`.
+
+PR title:
+
+- Conventional Commits, checked by the `Lint PR` workflow: `type(scope): summary`, e.g. `fix(x/tieredrewards): ...`, `chore(deps): ...`, `fix(ci): ...`.
+- Add `!` after the scope for consensus- or API-breaking changes (`feat!:`, `fix(app)!:`).
+- The summary is one sentence stating the intent or user-visible effect, not the mechanics: lowercase, imperative, no trailing period.
+- The PR body states the problem, then the solution.
+
+Changelog (`CHANGELOG.md`; follow its existing format, not the older one in `CONTRIBUTING.md`):
+
+- One entry per PR describing the net effect for users of the chain or binary. Skip it when nothing changes for them (docs, tests).
+- Add it under `## UNRELEASED` at the end of the matching section: `Improvements` (feat), `Bugfixes` (fix), `Chores` (deps, ci, chore).
+- Format: `- [#N](https://github.com/crypto-org-chain/chain-main/pull/N) <PR title>`. Open the PR first to get `N`.
+- Don't edit, reorder or reformat existing entries.
 
 ## Go coding style
 
