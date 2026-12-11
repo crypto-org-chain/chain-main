@@ -1,0 +1,54 @@
+version: 2
+updates:
+- package-ecosystem: github-actions
+  directory: "/"
+  schedule:
+    interval: daily
+    time: "10:00"
+  open-pull-requests-limit: 5
+  labels:
+  - dependencies
+  commit-message:
+    prefix: chore
+    include: scope
+  groups:
+    gh-actions:
+      patterns:
+      - "*"
+- package-ecosystem: docker
+  directory: "/"
+  schedule:
+    interval: daily
+    time: "10:00"
+  open-pull-requests-limit: 5
+  labels:
+  - dependencies
+  commit-message:
+    prefix: chore
+    include: scope
+  groups:
+    docker:
+      patterns:
+      - "*"
+# Not grouped: dependabot-update-all.yml parses single-dependency PR titles.
+- package-ecosystem: gomod
+  directory: "/"
+  schedule:
+    interval: daily
+    time: "10:00"
+  open-pull-requests-limit: 10
+  labels:
+  - dependencies
+  commit-message:
+    prefix: chore
+    include: scope
+  ignore:
+  # Pinned to crypto-org-chain forks via replace directives in go.mod; bump the replace instead.
+  - dependency-name: "github.com/cometbft/cometbft"
+  - dependency-name: "github.com/cosmos/cosmos-sdk"
+  - dependency-name: "github.com/cosmos/cosmos-sdk/store/v2"
+  - dependency-name: "github.com/cosmos/iavl"
+  - dependency-name: "github.com/lfdt-ibc/ibc-go/v11"
+  - dependency-name: "github.com/crypto-org-chain/cronos-store/*"
+  # Must match the RocksDB version pinned in nix/rocksdb.nix; bump together.
+  - dependency-name: "github.com/linxGnu/grocksdb"
