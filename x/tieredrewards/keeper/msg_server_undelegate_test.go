@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -11,7 +12,6 @@ import (
 
 	secp256k1 "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestMsgTierUndelegate_Basic() {
@@ -294,7 +294,7 @@ func (s *KeeperSuite) TestMsgTierUndelegate_ManyPositionsSameValidator() {
 	positionIds := make([]uint64, numPositions)
 	for i := 0; i < numPositions; i++ {
 		owner := sdk.AccAddress(secp256k1.GenPrivKey().PubKey().Address())
-		s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, owner,
+		s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, owner,
 			sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount))))
 		resp, err := msgServer.LockTier(s.ctx, &types.MsgLockTier{
 			Owner:                  owner.String(),

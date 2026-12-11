@@ -283,13 +283,16 @@ make-proto:
 ###############################################################################
 # nix installation: https://nixos.org/download.html
 nix-integration-test: check-network make-proto
-	nix-shell ./integration_tests/shell.nix --run "pytest -v -m 'not upgrade and not ledger and not slow and not ibc and not byzantine and not gov and not grpc and not solomachine and not hybrid and not tieredrewards'"
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m 'not upgrade and not upgrade_reserve and not ledger and not slow and not ibc and not byzantine and not gov and not grpc and not solomachine and not hybrid and not tieredrewards'"
 
 nix-integration-test-solomachine: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m solomachine"
 
 nix-integration-test-upgrade: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m upgrade"
+
+nix-integration-test-upgrade-reserve: check-network
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m upgrade_reserve"
 
 nix-integration-test-ledger: check-network 
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m ledger"
@@ -317,9 +320,6 @@ nix-integration-test-byzantine: check-network
 nix-integration-test-gov: check-network 
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m gov"
 
-nix-integration-test-inflation: check-network 
-	nix-shell ./integration_tests/shell.nix --run "pytest -v -m inflation"	
-
 nix-integration-test-base-rewards: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m base_rewards"
 
@@ -331,6 +331,10 @@ nix-integration-test-grpc: check-network make-proto
 
 nix-integration-test-all: check-network make-proto
 	nix-shell ./integration_tests/shell.nix --run "pytest -v"
+
+# Use the shell's Go so covdata matches the toolchain that built chain-maind-test.
+nix-coverage-profile:
+	nix-shell ./integration_tests/shell.nix --run "go tool covdata textfmt -i=coverage -o profile.txt"
 
 
 nix-build-%: check-network check-os

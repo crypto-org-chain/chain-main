@@ -1,13 +1,13 @@
 package keeper_test
 
 import (
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestGetVotingPowerByOwner_NoDelegatedPositions() {
@@ -54,7 +54,7 @@ func (s *KeeperSuite) TestGetVotingPowerByOwner_MultiplePositions() {
 	// Fund delAddr for the second and third LockTier calls.
 	lockAmt2 := sdkmath.NewInt(2000)
 	lockAmt3 := sdkmath.NewInt(1000)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2.Add(lockAmt3))))
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2.Add(lockAmt3))))
 	s.Require().NoError(err)
 
 	// Position 2: delegated, 2000
@@ -206,7 +206,7 @@ func (s *KeeperSuite) TestTotalDelegatedVotingPower() {
 
 	// Fund delAddr for the second LockTier call.
 	lockAmt2 := sdkmath.NewInt(2000)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2)))
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2)))
 	s.Require().NoError(err)
 
 	// Create a second position, delegate with immediate exit, then undelegate: 2000
@@ -332,7 +332,7 @@ func (s *KeeperSuite) TestTotalDelegatedVotingPower_IncludesExiting() {
 
 	// Fund delAddr for the second LockTier call.
 	lockAmt2 := sdkmath.NewInt(2000)
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2)))
+	err := testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmt2)))
 	s.Require().NoError(err)
 
 	// Delegated but immediately exiting: 2000
