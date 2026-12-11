@@ -82,3 +82,14 @@ Key guidelines the linters do not fully enforce:
 - **Copy slices and maps at boundaries** when storing or returning caller-supplied references.
 - **Tests**: prefer table-driven tests; use `t.Helper()` in test helpers (`thelper` enforces this).
 - **Performance**: prefer `strconv` over `fmt` for conversions; pre-size slices/maps with `make(..., cap)` when the size is known.
+
+## Code comments
+
+Default to no comment. Write one only when the code cannot say it: a non-obvious *why*, an invariant, a consensus/determinism or security constraint, a workaround for an external bug, or a surprising edge case. One or two lines, plain and direct.
+
+- Never restate the code (`// loop over validators`, `// return error`).
+- Never narrate the change (`// added for X`, `// moved from Y`, `// now checks Z`); that belongs in the commit message.
+- No ticket, PR or review references unless the surrounding code already uses them.
+- Only state what you have verified in the code. No guesses about callers, inputs or intent.
+- Exported identifiers get a short doc comment starting with the identifier's name (`revive`'s `exported` rule is an error); don't repeat the signature.
+- When you change code, fix or remove comments it makes wrong. Otherwise leave existing comments alone.
