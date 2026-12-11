@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in this repository. Keep this file factual and current — it documents *how the project is built and organized*, not task history.
+Guidance for AI coding agents working in this repository. Keep this file factual and current — it documents *how the project is built and organized*, not task history. Most tools read it natively; Claude Code loads it via `CLAUDE.md`, Gemini CLI via `.gemini/settings.json` and Aider via `.aider.conf.yml`.
 
 ## Project
 
@@ -33,6 +33,7 @@ Run these from the repo root:
 - Unit tests: `make test` runs every package with coverage; for one module use `go test ./x/tieredrewards/...`
 - Lint: `make lint` runs `golangci-lint run`, `go mod verify`, `flake8` and `nixfmt -c` (all must be installed; `make lint-install` installs golangci-lint via Nix)
 - Lint autofix: `make lint-fix` (also runs `black` on `integration_tests/`)
+- Vulnerability scan: `make vulncheck` (`govulncheck ./...` over the resolved module graph)
 - Regenerate protobufs: `make make-proto` (runs `nix-shell proto.nix`)
 - Nix integration tests: `make nix-integration-test*` targets (e.g. `nix-integration-test-all`). Suites are split by pytest marker (`slow`, `ibc`, `gov`, `grpc`, `upgrade`, `upgrade_reserve`, `ledger`, `byzantine`, `solomachine`, `tieredrewards`, `hybrid`, …; see `integration_tests/conftest.py` and `pytest.ini`), and most targets run one marker; plain `nix-integration-test` excludes the marked suites. Run one test with `nix-shell integration_tests/shell.nix --run "pytest -v -k <name>"`.
 
@@ -64,21 +65,11 @@ A change to state, its encoding, or tx/msg validation is consensus-breaking. It 
 
 ## PR titles and changelog
 
-PRs are usually squash-merged, so the PR title becomes the commit message on `master`.
+Full rules: [`CONTRIBUTING.md`](./CONTRIBUTING.md#pr-titles). In short:
 
-PR title:
-
-- Conventional Commits, checked by the `Lint PR` workflow: `type(scope): summary`, e.g. `fix(x/tieredrewards): ...`, `chore(deps): ...`, `fix(ci): ...`.
-- Add `!` after the scope for consensus- or API-breaking changes (`feat!:`, `fix(app)!:`).
-- The summary is one sentence stating the intent or user-visible effect, not the mechanics: lowercase, imperative, no trailing period.
-- The PR body states the problem, then the solution.
-
-Changelog (`CHANGELOG.md`; follow its existing format, not the older one in `CONTRIBUTING.md`):
-
-- One entry per PR describing the net effect for users of the chain or binary. Skip it when nothing changes for them (docs, tests).
-- Add it under `## UNRELEASED` at the end of the matching section: `Improvements` (feat), `Bugfixes` (fix), `Chores` (deps, ci, chore).
-- Format: `- [#N](https://github.com/crypto-org-chain/chain-main/pull/N) <PR title>`. Open the PR first to get `N`.
-- Don't edit, reorder or reformat existing entries.
+- PR title (PRs are usually squash-merged, so it becomes the commit on `master`): Conventional Commits, `type(scope): summary`, e.g. `fix(x/tieredrewards): ...`; `!` for consensus- or API-breaking changes; one lowercase imperative sentence stating the intent, no period.
+- PR body: the problem, then the solution.
+- Changelog: one entry per PR under `## UNRELEASED` in `CHANGELOG.md`, only when users of the chain or binary see a change, at the end of `Improvements` (feat), `Bugfixes` (fix) or `Chores` (deps, ci, chore): `- [#N](https://github.com/crypto-org-chain/chain-main/pull/N) <PR title>.` Don't touch existing entries.
 
 ## Go coding style
 
@@ -86,7 +77,7 @@ Follow the [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/st
 
 Key guidelines the linters do not fully enforce:
 
-- **Errors**: wrap with `fmt.Errorf("...: %w", err)`; check with `errors.Is`/`errors.As` (`errorlint` enforces this). Error strings are lowercase and unpunctuated. Error vars are named `errFoo`; error types `FooError`.
+- **Errors**: module errors are registered in `x/<module>/types/errors.go` with `errorsmod.Register` (exported `ErrFoo`; unexported `errFoo` when package-private) and wrapped with `errorsmod.Wrap`/`Wrapf`; other errors are wrapped with `fmt.Errorf("...: %w", err)`. Check with `errors.Is`/`errors.As` (`errorlint` enforces this). Error strings are lowercase and unpunctuated; error types are named `FooError`.
 - **Don't panic** in library/module code — return errors. Panic only for truly irrecoverable states (e.g. invariant violations in `app` wiring).
 - **Type assertions**: always use the comma-ok form (`v, ok := x.(T)`) to avoid panics.
 - **Reduce nesting**: handle errors and special cases early with `return`/`continue`; avoid unnecessary `else` after a `return`.
