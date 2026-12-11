@@ -18,7 +18,7 @@ require (
 	github.com/crypto-org-chain/cronos-store/store v0.0.0-20261210070728-9980a4d633ff
 	github.com/crypto-org-chain/cronos-store/versiondb v0.0.0-20261210070728-9980a4d633ff
 	github.com/golang/protobuf v1.5.4
-	github.com/google/renameio v1.0.0
+	github.com/google/renameio v1.0.1
 	github.com/gorilla/mux v1.8.1
 	github.com/grpc-ecosystem/grpc-gateway v1.16.0
 	github.com/hashicorp/go-metrics v0.6.1 // indirect
