@@ -12,14 +12,14 @@ import (
 	tieredrewardstypes "github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 	"github.com/spf13/cobra"
 
-	"cosmossdk.io/log"
+	"cosmossdk.io/log/v2"
 	sdkmath "cosmossdk.io/math"
-	pruningtypes "cosmossdk.io/store/pruning/types"
 
 	"github.com/cosmos/cosmos-sdk/baseapp"
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/client/flags"
 	servertypes "github.com/cosmos/cosmos-sdk/server/types"
+	pruningtypes "github.com/cosmos/cosmos-sdk/store/v2/pruning/types"
 	"github.com/cosmos/cosmos-sdk/testutil"
 	clitestutil "github.com/cosmos/cosmos-sdk/testutil/cli"
 	"github.com/cosmos/cosmos-sdk/testutil/network"
@@ -46,7 +46,6 @@ func GetApp(val network.ValidatorI) servertypes.Application {
 	return app.New(
 		ctx.Logger,
 		dbm.NewMemDB(),
-		nil,
 		true,
 		simtestutil.EmptyAppOptions{},
 		baseapp.SetPruning(pruningtypes.NewPruningOptionsFromString(appConfig.Pruning)),
@@ -59,7 +58,6 @@ func NewChainMainTestNetworkFixture() network.TestFixture {
 	chainApp := app.New(
 		log.NewNopLogger(),
 		dbm.NewMemDB(),
-		nil,
 		true,
 		simtestutil.EmptyAppOptions{},
 		baseapp.SetChainID(apptestutil.ChainID),
@@ -79,7 +77,7 @@ func NewChainMainTestNetworkFixture() network.TestFixture {
 		{
 			Id:            TestTierID,
 			ExitDuration:  TestExitDuration,
-			BonusApy:      sdkmath.LegacyOneDec(),
+			BonusApy:      tieredrewardstypes.MaxRewardsRate(),
 			MinLockAmount: sdkmath.NewInt(1_000_000),
 		},
 	}
@@ -186,6 +184,10 @@ func QueryTiersExec(clientCtx client.Context, extraArgs ...string) (testutil.Buf
 
 func QueryRewardsPoolBalancesExec(clientCtx client.Context, extraArgs ...string) (testutil.BufferWriter, error) {
 	return ExecQueryCmd(clientCtx, extraArgs, tieredrewardscli.GetCmdQueryRewardsPoolBalances)
+}
+
+func QueryRewardsPoolRunwayExec(clientCtx client.Context, extraArgs ...string) (testutil.BufferWriter, error) {
+	return ExecQueryCmd(clientCtx, extraArgs, tieredrewardscli.GetCmdQueryRewardsPoolRunway)
 }
 
 func QueryEstimatePositionRewardsExec(clientCtx client.Context, positionID string, extraArgs ...string) (testutil.BufferWriter, error) {

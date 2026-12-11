@@ -1,7 +1,7 @@
 package keeper
 
 import (
-	v2 "github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/migrations/v2"
+	v3 "github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/migrations/v3"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 )
@@ -14,6 +14,6 @@ func NewMigrator(k Keeper) Migrator {
 	return Migrator{keeper: k}
 }
 
-func (m Migrator) Migrate1to2(ctx sdk.Context) error {
-	return v2.Migrate(ctx, m.keeper.Positions, m.keeper.accountKeeper, m.keeper)
+func (m Migrator) Migrate2to3(ctx sdk.Context) error {
+	return v3.Migrate(ctx, m.keeper.Params, m.keeper.Tiers)
 }

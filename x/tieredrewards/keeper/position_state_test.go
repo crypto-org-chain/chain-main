@@ -1,6 +1,7 @@
 package keeper_test
 
 import (
+	"github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
 
@@ -8,7 +9,6 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 func (s *KeeperSuite) TestLoadPosition_Delegated() {
@@ -170,7 +170,7 @@ func (s *KeeperSuite) TestPositionAmount_IncludesOnlyBondDenom() {
 	s.completeStakingUnbonding(valAddr, delAddr)
 
 	// Sprinkle stray dust of a different denom.
-	s.Require().NoError(banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
+	s.Require().NoError(testutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr,
 		sdk.NewCoins(sdk.NewCoin("dust", sdkmath.NewInt(999)))))
 
 	state, err := s.keeper.GetPositionState(s.ctx, pos.Id)

@@ -16,4 +16,7 @@ message Params {
     (gogoproto.nullable)   = false,
     (amino.dont_omitempty) = true
   ];
+
+  // blocks_per_year is the expected number of blocks per year, used to compute the per-block base rewards target.
+  uint64 blocks_per_year = 2;
 }

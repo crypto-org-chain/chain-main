@@ -6,14 +6,14 @@ Guidance for AI coding agents working in this repository. Keep this file factual
 
 Crypto.org Chain (`chain-main`) — a Cosmos SDK based blockchain. The daemon binary is `chain-maind` (entrypoint `./cmd/chain-maind`).
 
-- Go module: `github.com/crypto-org-chain/chain-main/v8` (Go 1.25.x)
+- Go module: `github.com/crypto-org-chain/chain-main/v8` (Go 1.26.x)
 - Built on the Cosmos SDK (`cosmossdk.io/*`, `github.com/cosmos/cosmos-sdk`)
 
 ## Layout
 
 - `app/` — application wiring: `app.go`, `ante.go`, `encoding.go`, `genesis.go`, `upgrades.go`, `export.go`
 - `cmd/chain-maind/` — CLI entrypoint
-- `x/` — custom modules: `chainmain`, `inflation`, `nft`, `nft-transfer`, `supply`, `tieredrewards`
+- `x/` — custom modules: `chainmain`, `nft`, `nft-transfer`, `supply`, `tieredrewards`
 - `proto/` — protobuf definitions; `third_party/` vendored protos
 - `integration_tests/` — Python (pytest) integration tests, driven via Nix
 - `pystarport/` — local devnet tooling

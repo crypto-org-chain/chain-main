@@ -15,7 +15,7 @@ import (
 
 func (s *KeeperSuite) TestUpdateParams_Success() {
 	authority := s.keeper.GetAuthority()
-	newParams := types.NewParams(sdkmath.LegacyNewDecWithPrec(5, 2)) // 0.05
+	newParams := types.NewParams(sdkmath.LegacyNewDecWithPrec(5, 2), types.DefaultBlocksPerYear) // 0.05
 
 	msg := &types.MsgUpdateParams{
 		Authority: authority,
@@ -47,7 +47,7 @@ func (s *KeeperSuite) TestUpdateParams_NegativeRate() {
 	authority := s.keeper.GetAuthority()
 	msg := &types.MsgUpdateParams{
 		Authority: authority,
-		Params:    types.NewParams(sdkmath.LegacyNewDec(-1)),
+		Params:    types.NewParams(sdkmath.LegacyNewDec(-1), types.DefaultBlocksPerYear),
 	}
 
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
@@ -60,7 +60,7 @@ func (s *KeeperSuite) TestUpdateParams_ZeroRate() {
 	authority := s.keeper.GetAuthority()
 	msg := &types.MsgUpdateParams{
 		Authority: authority,
-		Params:    types.NewParams(sdkmath.LegacyZeroDec()),
+		Params:    types.NewParams(sdkmath.LegacyZeroDec(), types.DefaultBlocksPerYear),
 	}
 
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
@@ -461,4 +461,70 @@ func (s *KeeperSuite) TestDeleteTier_SucceedsAfterPositionsRemoved() {
 	has, err := s.keeper.HasTier(s.ctx, 1)
 	s.Require().NoError(err)
 	s.Require().False(has)
+}
+
+// --- ADR 008 caps ---
+
+func (s *KeeperSuite) TestUpdateParams_Caps() {
+	msgServer := keeper.NewMsgServerImpl(s.keeper)
+	authority := s.keeper.GetAuthority()
+	rate3 := sdkmath.LegacyNewDecWithPrec(3, 2)
+
+	testCases := []struct {
+		name    string
+		params  types.Params
+		wantErr string
+	}{
+		{name: "rate at 10%", params: types.NewParams(types.MaxRewardsRate(), types.DefaultBlocksPerYear)},
+		{name: "rate above 10%", params: types.NewParams(sdkmath.LegacyNewDecWithPrec(11, 2), types.DefaultBlocksPerYear), wantErr: "must not exceed"},
+		{name: "blocks_per_year zero", params: types.NewParams(rate3, 0), wantErr: "blocks per year"},
+		{name: "blocks_per_year one", params: types.NewParams(rate3, 1), wantErr: "blocks per year"},
+		{name: "blocks_per_year at floor", params: types.NewParams(rate3, types.MinBlocksPerYear)},
+		{name: "blocks_per_year at ceiling", params: types.NewParams(rate3, types.MaxBlocksPerYear)},
+		{name: "blocks_per_year above ceiling", params: types.NewParams(rate3, types.MaxBlocksPerYear+1), wantErr: "blocks per year"},
+		{name: "blocks_per_year above MaxInt64", params: types.NewParams(rate3, uint64(1)<<63), wantErr: "blocks per year"},
+	}
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			before, err := s.keeper.Params.Get(s.ctx)
+			s.Require().NoError(err)
+
+			_, err = msgServer.UpdateParams(s.ctx, &types.MsgUpdateParams{Authority: authority, Params: tc.params})
+			if tc.wantErr == "" {
+				s.Require().NoError(err)
+				stored, err := s.keeper.Params.Get(s.ctx)
+				s.Require().NoError(err)
+				s.Require().Equal(tc.params.BlocksPerYear, stored.BlocksPerYear)
+				return
+			}
+			s.Require().ErrorContains(err, tc.wantErr)
+			after, err := s.keeper.Params.Get(s.ctx)
+			s.Require().NoError(err)
+			s.Require().Equal(before, after)
+		})
+	}
+}
+
+func (s *KeeperSuite) TestTierBonusApyCap() {
+	msgServer := keeper.NewMsgServerImpl(s.keeper)
+	authority := s.keeper.GetAuthority()
+
+	atCap := newTestTier(1)
+	atCap.BonusApy = types.MaxRewardsRate()
+	_, err := msgServer.AddTier(s.ctx, &types.MsgAddTier{Authority: authority, Tier: atCap})
+	s.Require().NoError(err)
+
+	aboveCap := newTestTier(2)
+	aboveCap.BonusApy = sdkmath.LegacyNewDecWithPrec(11, 2)
+	_, err = msgServer.AddTier(s.ctx, &types.MsgAddTier{Authority: authority, Tier: aboveCap})
+	s.Require().ErrorContains(err, "bonus apy must not exceed")
+
+	updated := newTestTier(1)
+	updated.BonusApy = sdkmath.LegacyOneDec()
+	_, err = msgServer.UpdateTier(s.ctx, &types.MsgUpdateTier{Authority: authority, Tier: updated})
+	s.Require().ErrorContains(err, "bonus apy must not exceed")
+
+	got, err := s.keeper.GetTier(s.ctx, 1)
+	s.Require().NoError(err)
+	s.Require().True(types.MaxRewardsRate().Equal(got.BonusApy))
 }

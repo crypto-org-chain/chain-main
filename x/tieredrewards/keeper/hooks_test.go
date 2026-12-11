@@ -3,6 +3,7 @@ package keeper_test
 import (
 	"time"
 
+	apptestutil "github.com/crypto-org-chain/chain-main/v8/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/keeper"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/testutil"
 	"github.com/crypto-org-chain/chain-main/v8/x/tieredrewards/types"
@@ -11,7 +12,6 @@ import (
 	sdkmath "cosmossdk.io/math"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	banktestutil "github.com/cosmos/cosmos-sdk/x/bank/testutil"
 )
 
 // --- BeforeValidatorSlashed hook tests ---
@@ -103,7 +103,7 @@ func (s *KeeperSuite) TestBeforeValidatorSlashed_MultiplePositions() {
 	msgServer := keeper.NewMsgServerImpl(s.keeper)
 
 	_, bondDenom := s.getStakingData()
-	err := banktestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount.MulRaw(2))))
+	err := apptestutil.FundAccount(s.ctx, s.app.BankKeeper, delAddr, sdk.NewCoins(sdk.NewCoin(bondDenom, lockAmount.MulRaw(2))))
 	s.Require().NoError(err)
 
 	for range 2 {

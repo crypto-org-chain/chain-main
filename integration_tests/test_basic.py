@@ -1,4 +1,6 @@
 import pytest
+import requests
+from pystarport.ports import api_port
 
 from .utils import find_log_event_attrs, wait_for_block
 
@@ -15,7 +17,7 @@ def test_simple(cluster):
     # check vesting account
     addr = cluster.address("reserve")
     account = cluster.account(addr)["account"]
-    assert account["type"] == "cosmos-sdk/DelayedVestingAccount"
+    assert account["type"] == "/cosmos.vesting.v1beta1.DelayedVestingAccount"
     assert account["value"]["base_vesting_account"]["original_vesting"] == [
         {"denom": "basecro", "amount": "20000000000"}
     ]
@@ -77,16 +79,35 @@ def test_transfer(cluster):
     updated_reserve_addr_tx_count = len(cluster.query_all_txs(reserve_addr)["txs"])
     assert updated_reserve_addr_tx_count == initial_reserve_addr_tx_count + 1
 
+    # the tx emits message.sender twice; search must count and return it once
+    url = f"http://127.0.0.1:{api_port(cluster.base_port(0))}/cosmos/tx/v1beta1/txs"
+    query = f"message.sender='{community_addr}'"
+    all_txs = requests.get(url, params={"query": query, "limit": 100}).json()
+    hashes = [tx["txhash"] for tx in all_txs["tx_responses"]]
+    assert len(hashes) == len(set(hashes)) == int(all_txs["total"])
+    newest = requests.get(
+        url, params={"query": query, "limit": 1, "order_by": "ORDER_BY_DESC"}
+    ).json()
+    assert newest["total"] == all_txs["total"]
+    assert newest["tx_responses"][0]["txhash"] == rsp["txhash"]
 
-def test_liquid_supply(cluster):
-    """
-    Checks the total liquid supply in the system
-    """
 
-    liquid_supply = cluster.supply("liquid")["supply"]
-    assert liquid_supply[0]["denom"] == "basecro"
-    # # sum of all coins except the one with vesting time under accounts in config yaml
-    assert liquid_supply[0]["amount"] == "1640000000000"
+def test_supply_summary(cluster):
+    """
+    Effective supply is bank supply minus the burn-address balance; without a reserve
+    burn configuration there is no cap
+    """
+    summary = cluster.supply("summary")
+    assert summary["denom"] == "basecro"
+    total = int(summary["total_supply"])
+    burned = int(summary["burn_address_balance"])
+    assert int(summary["effective_supply"]) == total - burned
+    for field in ("max_supply", "max_supply_anchor", "headroom"):
+        assert summary.get(field) in (None, ""), summary
+    total_supply = cluster.supply("total")["supply"]
+    assert any(
+        c["denom"] == "basecro" and int(c["amount"]) == total for c in total_supply
+    )
 
 
 def test_statesync(cluster):
