@@ -1,9 +1,9 @@
 name: Dependabot Update All Go Modules
 on: pull_request
 
+# Pushes use the GitHub App token below, so GITHUB_TOKEN stays read-only.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 env:
   PR_TITLE: ${{ github.event.pull_request.title }}
@@ -23,29 +23,40 @@ jobs:
         with:
           app-id: "${{ secrets.APP_ID }}"
           private-key: "${{ secrets.APP_PRIVATE_KEY }}"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ github.event.pull_request.head.ref }}
           token: "${{ steps.app-token.outputs.token }}"
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
         with:
           go-version: "1.26"
           check-latest: true
+      - uses: cachix/install-nix-action@ab739621df7a23f52766f9ccc97f38da6b7af14f # v31.10.5
+        with:
+          extra_nix_config: |
+            access-tokens = github.com=${{ github.token }}
       - name: Extract updated dependency
         id: deps
         run: |
-          # Extract the dependency name from the PR title
-          # Example: "build(deps): Bump github.com/cosmos/cosmos-sdk from 0.46.0 to 0.47.0"
-          # Extracts "github.com/cosmos/cosmos-sdk" and "0.47.0"
-          echo "name=$(echo "$PR_TITLE" | cut -d ' ' -f 3)" >> $GITHUB_OUTPUT
-          echo "version=$(echo "$PR_TITLE" | cut -d ' ' -f 7)" >> $GITHUB_OUTPUT
+          # "chore(deps): bump github.com/foo/bar from 1.0.0 to 1.1.0" -> github.com/foo/bar, 1.1.0
+          echo "name=$(echo "$PR_TITLE" | cut -d ' ' -f 3)" >> "$GITHUB_OUTPUT"
+          echo "version=$(echo "$PR_TITLE" | cut -d ' ' -f 7)" >> "$GITHUB_OUTPUT"
       - name: Update all Go modules
+        env:
+          DEP: ${{ steps.deps.outputs.name }}@v${{ steps.deps.outputs.version }}
         run: |
-          ./scripts/go-update-dep-all.sh ${{ format('{0}@v{1}', steps.deps.outputs.name, steps.deps.outputs.version) }}
+          ./scripts/go-update-dep-all.sh "$DEP"
           ./scripts/go-mod-tidy-all.sh
+      - name: Update gomod2nix.toml
+        run: nix run .#update-gomod2nix
       - name: Commit changes
-        uses: EndBug/add-and-commit@v9
-        with:
-          default_author: user_info
-          message: "${{ github.event.pull_request.title }} for all modules"
+        run: |
+          if git diff --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "$PR_TITLE for all modules and gomod2nix"
+          git push origin "HEAD:${GITHUB_HEAD_REF}"
