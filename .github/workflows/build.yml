@@ -67,7 +67,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Github API Request
         id: request
-        uses: octokit/request-action@b66ca9cd744693e9c29b490fc08831ab66c4a970 # v2.4.0
+        uses: octokit/request-action@dad4362715b7fb2ddedf9772c8670824af564f0d # v2.4.0
         if: github.event_name == 'issue_comment'
         with:
           route: ${{ github.event.issue.pull_request.url }}
@@ -172,7 +172,7 @@ jobs:
             **/*.go
             go.mod
             go.sum
-      - uses: cachix/cachix-action@db925c3132f7fabf33e4c53b1da69595cfb2405a # v17
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         if: steps.changed-files.outputs.any_changed == 'true'
         with:
           name: crypto-com
