@@ -96,7 +96,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version: '1.26.12'
           cache: true
           cache-dependency-path: go.sum
       - name: Checkout Comment PR Branch
@@ -195,7 +195,7 @@ jobs:
     steps:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version: '1.26.12'
           cache: true
           cache-dependency-path: go.sum
       - name: install runsim
@@ -222,7 +222,7 @@ jobs:
     steps:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version: '1.26.12'
           cache: true
           cache-dependency-path: go.sum
       - name: Checkout Comment PR Branch
@@ -272,7 +272,7 @@ jobs:
     steps:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version: '1.26.12'
           cache: true
           cache-dependency-path: go.sum
       - name: Checkout Comment PR Branch
@@ -322,7 +322,7 @@ jobs:
     steps:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version: '1.26.12'
           cache: true
           cache-dependency-path: go.sum
       - name: Checkout Comment PR Branch
