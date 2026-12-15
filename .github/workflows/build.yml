@@ -110,7 +110,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version-file: go.mod
           # Skipped builds would save an empty cache that later runs reuse, and /runsim
           # would save PR code in the default branch's cache scope.
           cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_modified == 'true' }}
@@ -251,7 +251,7 @@ jobs:
             go.sum
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version-file: go.mod
           # Skipped builds would save an empty cache that later runs reuse, and /runsim
           # would save PR code in the default branch's cache scope.
           cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_modified == 'true' }}
@@ -303,7 +303,7 @@ jobs:
             go.sum
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version-file: go.mod
           # Skipped builds would save an empty cache that later runs reuse, and /runsim
           # would save PR code in the default branch's cache scope.
           cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_modified == 'true' }}
@@ -355,7 +355,7 @@ jobs:
             go.sum
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.26
+          go-version-file: go.mod
           # Skipped builds would save an empty cache that later runs reuse, and /runsim
           # would save PR code in the default branch's cache scope.
           cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_modified == 'true' }}
