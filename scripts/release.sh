@@ -47,9 +47,25 @@ else
     exit 1
 fi
 
-for network in "" "-testnet"; do
+# RELEASE_TARGETS and RELEASE_NETWORKS restrict what is built; everything by default.
+built=0
+for network in ${RELEASE_NETWORKS:-mainnet testnet}; do
+    case "$network" in
+        mainnet) suffix="" ;;
+        testnet) suffix="-testnet" ;;
+        *) echo "unknown network: $network"; exit 1 ;;
+    esac
     for t in $hosts; do
         IFS=',' read -r name host <<< "${t}"
-        build "$network" "$host" "$name"
+        if [[ -n "$RELEASE_TARGETS" && " $RELEASE_TARGETS " != *" $name "* ]]; then
+            continue
+        fi
+        build "$suffix" "$host" "$name"
+        built=$((built + 1))
     done
 done
+
+if [[ "$built" -eq 0 ]]; then
+    echo "no target of $build_platform matches RELEASE_TARGETS=$RELEASE_TARGETS"
+    exit 1
+fi
