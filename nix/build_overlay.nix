@@ -10,10 +10,10 @@ let
 in
 {
   go_1_26 = super.go_1_26.overrideAttrs (old: rec {
-    version = "1.26.12";
+    version = "1.26.11";
     src = final.fetchurl {
       url = "https://go.dev/dl/go${version}.src.tar.gz";
-      hash = "sha256-e6hJwtfQxIXHm+RGcKNpMQbmwWrbNz2NUPkvW9EAPAE=";
+      hash = "sha256-1EEBsP8n7SpMda1GwXucdDWSCeLrLKfJ32y0/baOGWk=";
     };
     # nixpkgs forces external linking for cross builds. Since Go 1.26 that breaks Windows targets:
     # the linker exports a runtime/cgo symbol that the pure Go tools do not link.
