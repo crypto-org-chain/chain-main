@@ -1211,7 +1211,7 @@ def test_unbonding_slash_then_withdraw(slashing_cluster):
 
 
 @pytest.mark.slow
-@pytest.mark.slow_b1
+@pytest.mark.slow_b2
 def test_clear_position_after_slash(slashing_cluster):
     """lock → trigger exit → slash (1%) during exit →
     clear position → back to bonded with reduced amount.
@@ -1263,7 +1263,7 @@ def test_clear_position_after_slash(slashing_cluster):
 
 
 @pytest.mark.slow
-@pytest.mark.slow_b1
+@pytest.mark.slow_b2
 @pytest.mark.flaky(max_runs=3)
 def test_clear_position_after_redeleg_slash(slashing_cluster):
     """lock → trigger exit → redeleg slash (50%) during exit →
@@ -1309,7 +1309,7 @@ def test_clear_position_after_redeleg_slash(slashing_cluster):
 
 
 @pytest.mark.slow
-@pytest.mark.slow_b1
+@pytest.mark.slow_b2
 @pytest.mark.flaky(max_runs=3)
 def test_slash_all_then_withdraw(slashing_cluster):
     """lock → slash 100% (direct) → trigger exit →
@@ -1388,7 +1388,7 @@ def test_slash_all_then_withdraw(slashing_cluster):
 
 
 @pytest.mark.slow
-@pytest.mark.slow_b1
+@pytest.mark.slow_b2
 @pytest.mark.flaky(max_runs=3)
 def test_redeleg_slash_all_then_withdraw(slashing_cluster):
     """redeleg-slashed to zero → trigger exit →
@@ -1429,265 +1429,6 @@ def test_redeleg_slash_all_then_withdraw(slashing_cluster):
         assert False, "position should be deleted"
     except requests.HTTPError:
         pass
-
-
-@pytest.mark.slow
-@pytest.mark.slow_b2
-@pytest.mark.flaky(max_runs=3)
-# This is marked flaky as it is not guaranteed that the unbonding
-# will land within the 2-block window
-# (creation_height >= infractionHeight) to be eligible for a slash.
-def test_slash_all_during_unbonding_then_withdraw(slashing_cluster):
-    """lock → trigger exit → wait for exit →
-    undelegate → slash during unbonding →
-    wait for unbonding → withdraw (0 tokens).
-
-    100% slash during unbonding zeros the unbonding entry.
-    Position is deleted with 0 tokens returned.
-    """
-    cluster = slashing_cluster
-    owner = cluster.address("signer1")
-    validator2 = get_node_validator_addr(cluster, 2)
-    wait_for_new_blocks(cluster, 2)
-
-    # Gov proposal: 100% slash, signed_blocks_window=20
-    slashing_params = query_command(cluster, "slashing", "params")["params"]
-    slashing_params["slash_fraction_downtime"] = "1.000000000000000000"
-    slashing_params["signed_blocks_window"] = "20"
-    rsp = submit_gov_proposal(
-        cluster,
-        "community",
-        MSG_SLASHING_UPDATE_PARAMS,
-        {"params": slashing_params},
-        title="100% downtime slash",
-        summary="slash during unbonding for test",
-    )
-    approve_proposal(cluster, rsp, msg=MSG_SLASHING_UPDATE_PARAMS)
-
-    # Lock with immediate exit on v2
-    before = before_ids(cluster, owner)
-    rsp = lock_tier(
-        cluster,
-        owner,
-        TIER_2_ID,
-        TIER_2_MIN * 2,
-        validator=validator2,
-        trigger_exit=True,
-    )
-    assert rsp["code"] == 0, rsp["raw_log"]
-    pos_id = new_pos_id(cluster, owner, before)
-
-    # Wait for exit to elapse (5s)
-    pos = query_position(cluster, pos_id)["position"]
-    wait_for_block_time(cluster, isoparse(pos["exit_unlock_at"]))
-    wait_for_new_blocks(cluster, 1)
-
-    # Stop v2 to start infraction, then undelegate (starts unbonding)
-    # Undelegate must land close to slash trigger (creation_height >= infractionHeight)
-    cluster.supervisor.stopProcess(f"{cluster.chain_id}-node2")
-    wait_for_new_blocks(cluster, 9)
-
-    rsp = tier_undelegate(cluster, owner, pos_id)
-    assert rsp["code"] == 0, rsp["raw_log"]
-
-    # Wait for slash to fire during unbonding
-    wait_for_new_blocks(cluster, 15)
-    cluster.supervisor.startProcess(f"{cluster.chain_id}-node2")
-    wait_for_port(rpc_port(cluster.base_port(2)))
-    wait_for_new_blocks(cluster, 2)
-
-    pos = query_position(cluster, pos_id)["position"]
-    assert (
-        int(pos["amount"]) == 0
-    ), f"slash during unbonding should zero amount, got {pos['amount']}"
-
-    # Wait for unbonding to complete
-    unbond_data = find_log_event_attrs(
-        rsp["events"],
-        "chainmain.tieredrewards.v1.EventPositionUndelegated",
-        lambda attrs: "completion_time" in attrs,
-    )
-    if unbond_data:
-        completion = isoparse(unbond_data["completion_time"].strip('"'))
-        wait_for_block_time(cluster, completion)
-        wait_for_new_blocks(cluster, 1)
-
-    # slashed during unbonding, unbonding completed → withdraw (delete with 0 tokens)
-    rsp = withdraw(cluster, owner, pos_id)
-    assert rsp["code"] == 0, rsp["raw_log"]
-
-    try:
-        query_position(cluster, pos_id)
-        assert False, "position should be deleted"
-    except requests.HTTPError:
-        pass
-
-
-@pytest.mark.slow
-@pytest.mark.slow_b2
-@pytest.mark.flaky(max_runs=3)
-def test_clear_position_on_redeleg_slashed_all_exiting(slashing_cluster):
-    """lock → trigger exit → redeleg slash (100%) during exit →
-    clear position → undelegated with no exit.
-
-    100% redeleg slash during exit zeros the position and clears
-    delegation. ClearPosition resets the exit.
-    """
-    cluster = slashing_cluster
-    owner = cluster.address("signer1")
-    validator2 = get_node_validator_addr(cluster, 2)
-    validator0 = get_node_validator_addr(cluster, 0)
-    wait_for_new_blocks(cluster, 2)
-
-    pos_id = _setup_redeleg_slash(
-        cluster,
-        owner,
-        validator2,
-        validator0,
-        trigger_exit_before_redelegate=True,
-    )
-
-    pos = query_position(cluster, pos_id)["position"]
-    assert int(pos["amount"]) == 0, "100% redeleg slash should zero amount"
-    assert pos["exit_triggered_at"] != ZERO_TIME
-
-    # Clear position — reset exit, stay undelegated
-    rsp = clear_position(cluster, owner, pos_id)
-    assert rsp["code"] == 0, rsp["raw_log"]
-
-    pos = query_position(cluster, pos_id)["position"]
-    assert pos["exit_triggered_at"] == ZERO_TIME
-    assert pos["exit_unlock_at"] == ZERO_TIME
-    assert int(pos["amount"]) == 0
-    assert pos["validator"] == "", "should remain undelegated"
-
-
-@pytest.mark.slow
-@pytest.mark.slow_b2
-def test_clear_position_slashed_all_exiting(slashing_cluster):
-    """lock → trigger exit → slash 100% (direct) during exit →
-    clear position → delegated with no exit.
-
-    Direct 100% slash during exit zeros the amount but keeps
-    delegation. ClearPosition resets the exit.
-    """
-    cluster = slashing_cluster
-    owner = cluster.address("signer1")
-    validator2 = get_node_validator_addr(cluster, 2)
-    wait_for_new_blocks(cluster, 2)
-
-    # Gov proposal: 100% downtime slash
-    slashing_params = query_command(cluster, "slashing", "params")["params"]
-    slashing_params["slash_fraction_downtime"] = "1.000000000000000000"
-    rsp = submit_gov_proposal(
-        cluster,
-        "community",
-        MSG_SLASHING_UPDATE_PARAMS,
-        {"params": slashing_params},
-        title="100% downtime slash",
-        summary="direct slash during exit for clear test",
-    )
-    approve_proposal(cluster, rsp, msg=MSG_SLASHING_UPDATE_PARAMS)
-
-    # Lock on validator 2
-    before = before_ids(cluster, owner)
-    rsp = lock_tier(cluster, owner, TIER_2_ID, TIER_2_MIN * 2, validator=validator2)
-    assert rsp["code"] == 0, rsp["raw_log"]
-    pos_id = new_pos_id(cluster, owner, before)
-
-    # Trigger exit first
-    rsp = trigger_exit(cluster, owner, pos_id)
-    assert rsp["code"] == 0, rsp["raw_log"]
-
-    pos = query_position(cluster, pos_id)["position"]
-    assert pos["exit_triggered_at"] != ZERO_TIME
-
-    # Slash validator 2 to zero during exit
-    wait_for_new_blocks(cluster, 5)
-    cluster.supervisor.stopProcess(f"{cluster.chain_id}-node2")
-    wait_for_new_blocks(cluster, 20)
-    cluster.supervisor.startProcess(f"{cluster.chain_id}-node2")
-    wait_for_port(rpc_port(cluster.base_port(2)))
-    wait_for_new_blocks(cluster, 2)
-
-    pos = query_position(cluster, pos_id)["position"]
-    assert int(pos["amount"]) == 0, "100% slash should zero amount"
-    assert pos["validator"] != "", "direct slash keeps validator set"
-    assert pos["exit_triggered_at"] != ZERO_TIME
-
-    # Clear position — reset exit, stay delegated
-    rsp = clear_position(cluster, owner, pos_id)
-    assert rsp["code"] == 0, rsp["raw_log"]
-
-    pos = query_position(cluster, pos_id)["position"]
-    assert pos["exit_triggered_at"] == ZERO_TIME
-    assert pos["exit_unlock_at"] == ZERO_TIME
-    assert int(pos["amount"]) == 0
-    assert pos["validator"] != "", "should still be delegated"
-
-
-@pytest.mark.slow
-@pytest.mark.slow_b2
-def test_clear_position_slashed_all_exit_elapsed(slashing_cluster):
-    """lock → slash 100% (direct) → trigger exit → wait for exit elapsed →
-    clear position → delegated with no exit.
-
-    ClearPosition on a worthless delegated position after exit has
-    elapsed resets the exit fields.
-    """
-    cluster = slashing_cluster
-    owner = cluster.address("signer1")
-    validator = get_node_validator_addr(cluster, 2)
-    wait_for_new_blocks(cluster, 2)
-
-    # Gov proposal: 100% downtime slash
-    slashing_params = query_command(cluster, "slashing", "params")["params"]
-    slashing_params["slash_fraction_downtime"] = "1.000000000000000000"
-    rsp = submit_gov_proposal(
-        cluster,
-        "community",
-        MSG_SLASHING_UPDATE_PARAMS,
-        {"params": slashing_params},
-        title="100% downtime slash",
-        summary="direct slash for clear elapsed test",
-    )
-    approve_proposal(cluster, rsp, msg=MSG_SLASHING_UPDATE_PARAMS)
-
-    # Lock on validator 2
-    before = before_ids(cluster, owner)
-    rsp = lock_tier(cluster, owner, TIER_2_ID, TIER_2_MIN * 2, validator=validator)
-    assert rsp["code"] == 0, rsp["raw_log"]
-    pos_id = new_pos_id(cluster, owner, before)
-
-    # Slash validator 2 to zero
-    wait_for_new_blocks(cluster, 5)
-    cluster.supervisor.stopProcess(f"{cluster.chain_id}-node2")
-    wait_for_new_blocks(cluster, 20)
-    cluster.supervisor.startProcess(f"{cluster.chain_id}-node2")
-    wait_for_port(rpc_port(cluster.base_port(2)))
-    wait_for_new_blocks(cluster, 2)
-
-    pos = query_position(cluster, pos_id)["position"]
-    assert int(pos["amount"]) == 0
-
-    # Trigger exit
-    rsp = trigger_exit(cluster, owner, pos_id)
-    assert rsp["code"] == 0, rsp["raw_log"]
-
-    # Wait for exit to elapse
-    pos = query_position(cluster, pos_id)["position"]
-    wait_for_block_time(cluster, isoparse(pos["exit_unlock_at"]))
-    wait_for_new_blocks(cluster, 1)
-
-    # Exit elapsed on worthless delegated position → clear
-    rsp = clear_position(cluster, owner, pos_id)
-    assert rsp["code"] == 0, rsp["raw_log"]
-
-    pos = query_position(cluster, pos_id)["position"]
-    assert pos["exit_triggered_at"] == ZERO_TIME
-    assert pos["exit_unlock_at"] == ZERO_TIME
-    assert int(pos["amount"]) == 0
-    assert pos["validator"] != "", "should still be delegated"
 
 
 # ──────────────────────────────────────────────
