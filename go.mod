@@ -1,6 +1,6 @@
 module github.com/crypto-org-chain/chain-main/v8
 
-go 1.26.11
+go 1.26.12
 
 require (
 	cosmossdk.io/api v1.1.0
