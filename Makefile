@@ -217,6 +217,9 @@ lint-ci:
 	@echo "--> Running linter for CI"
 	@nix-shell --pure -E "with (import ./nix {}); mkShell { buildInputs = [lint-ci]; }" --run lint-ci
 
+$(BUILDDIR)/:
+	@mkdir -p $@
+
 vulncheck: $(BUILDDIR)/
 	GOBIN=$(BUILDDIR) go install golang.org/x/vuln/cmd/govulncheck@latest
 	$(BUILDDIR)/govulncheck ./...
@@ -290,6 +293,13 @@ nix-integration-test-solomachine: check-network
 
 nix-integration-test-upgrade: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m upgrade"
+
+# "iavl" also matches "memiavl", so the second shard is everything but memiavl.
+nix-integration-test-upgrade-memiavl: check-network
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m upgrade -k memiavl"
+
+nix-integration-test-upgrade-iavl: check-network
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m upgrade -k 'not memiavl'"
 
 nix-integration-test-upgrade-reserve: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m upgrade_reserve"

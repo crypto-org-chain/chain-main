@@ -180,7 +180,11 @@ jobs:
       - name: 'instantiate integration test env'
         run: nix-store -r $(nix-instantiate integration_tests/shell.nix)
 
-  test-upgrade:
+  test-upgrade-shard:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [memiavl, iavl]
     runs-on: ubuntu-latest
     needs: [prepare, prepare-upgrade, changes]
     if: github.event_name != 'pull_request' || needs.changes.outputs.upgrade == 'true'
@@ -199,7 +203,7 @@ jobs:
         with:
           name: crypto-com
       - name: Run integration tests
-        run: make nix-integration-test-upgrade
+        run: make nix-integration-test-upgrade-${{ matrix.shard }}
       - name: Convert coverage data
         run: make nix-coverage-profile
       - name: Upload coverage report
@@ -210,13 +214,24 @@ jobs:
           flags: integration_tests_upgrade
       - name: Tar debug files
         if: failure()
-        run: tar cfz debug_files_upgrade.tar.gz -C "${TMPDIR-/run/user/1001}/pytest-of-runner" .
+        run: tar cfz debug_files_upgrade_${{ matrix.shard }}.tar.gz -C "${TMPDIR-/run/user/1001}/pytest-of-runner" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: debug_files_upgrade
-          path: debug_files_upgrade.tar.gz
+          name: debug_files_upgrade_${{ matrix.shard }}
+          path: debug_files_upgrade_${{ matrix.shard }}.tar.gz
           if-no-files-found: ignore
+
+  # Branch protection requires this name; it must also fail when the shards were
+  # skipped because a prepare job failed, as a skipped required check passes.
+  test-upgrade:
+    runs-on: ubuntu-latest
+    needs: [changes, prepare, prepare-upgrade, test-upgrade-shard]
+    if: always()
+    steps:
+      - name: Aggregate upgrade test results
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
 
   test-upgrade-reserve:
     runs-on: ubuntu-latest
@@ -433,12 +448,12 @@ jobs:
 
   test-slow:
     runs-on: ubuntu-latest
-    needs: [test-slow-a, test-slow-b1, test-slow-b2]
+    needs: [prepare, test-slow-a, test-slow-b1, test-slow-b2]
     if: always()
     steps:
       - name: Aggregate slow test results
         run: |
-          for r in "${{ needs.test-slow-a.result }}" "${{ needs.test-slow-b1.result }}" "${{ needs.test-slow-b2.result }}"; do
+          for r in "${{ needs.prepare.result }}" "${{ needs.test-slow-a.result }}" "${{ needs.test-slow-b1.result }}" "${{ needs.test-slow-b2.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) echo "failed: $r"; exit 1 ;;

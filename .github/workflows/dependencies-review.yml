@@ -17,6 +17,8 @@ jobs:
         with:
           go-version: "1.26"
           check-latest: true
+          # Shares its key with the Build job: saving first would leave Build a partial cache
+          cache: false
       - name: "Dependency Review"
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
@@ -26,19 +28,19 @@ jobs:
       - name: "Go vulnerability check"
         id: govuln
         run: |
-          # Run the vulnerability check and capture its output (ignoring non-zero exit codes)
-          make vulncheck 2>&1 | tee govulncheck-output.txt || true
+          set -o pipefail
+          status=0
+          make vulncheck 2>&1 | tee govulncheck-output.txt || status=$?
 
-          # Extract vulnerability identifiers from the output (e.g., GO-2025-3443)
-          vulnerabilities=$(grep -o 'GO-[0-9]\{4\}-[0-9]\+' govulncheck-output.txt | sort | uniq)
-          echo "Detected vulnerabilities: $vulnerabilities"
+          # `make` returns the same code for findings and for a scan that could not run
+          if [ "$status" -ne 0 ] && ! grep -q '^Vulnerability #' govulncheck-output.txt; then
+            echo "::error::govulncheck did not complete"
+            exit 1
+          fi
 
-          # Check if any vulnerability other than GO-2025-3443 exists
-          for vuln in $vulnerabilities; do
-            if [ "$vuln" != "GO-2025-3443" ]; then
-              echo "Found vulnerability $vuln, failing..."
-              exit 1
-            fi
-          done
-
-          echo "Only known vulnerability (GO-2025-3443) present. Continuing."
+          # GO-2025-3443 is accepted
+          found=$(grep '^Vulnerability #' govulncheck-output.txt | grep -oE 'GO-[0-9]{4}-[0-9]+' | sort -u | grep -vx 'GO-2025-3443' || true)
+          if [ -n "$found" ]; then
+            echo "::error::vulnerabilities found:" $found
+            exit 1
+          fi
