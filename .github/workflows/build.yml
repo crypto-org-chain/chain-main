@@ -113,13 +113,6 @@ jobs:
           persist-credentials: false
           submodules: true
         if: github.event_name != 'issue_comment'
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.26
-          # /runsim builds PR code in the default branch's cache scope: never save from it
-          cache: ${{ github.event_name != 'issue_comment' }}
-          cache-dependency-path: go.sum
       - id: changed-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
@@ -127,6 +120,14 @@ jobs:
             **/*.go
             go.mod
             go.sum
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26
+          # Skipped builds would save an empty cache that later runs reuse, and /runsim
+          # would save PR code in the default branch's cache scope.
+          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_changed == 'true' }}
+          cache-dependency-path: go.sum
       - name: Set GOBIN
         run: |
           echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
@@ -254,12 +255,6 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.26
-          # /runsim builds PR code in the default branch's cache scope: never save from it
-          cache: ${{ github.event_name != 'issue_comment' }}
-          cache-dependency-path: go.sum
       - id: changed-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
@@ -267,6 +262,13 @@ jobs:
             **/*.go
             go.mod
             go.sum
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26
+          # Skipped builds would save an empty cache that later runs reuse, and /runsim
+          # would save PR code in the default branch's cache scope.
+          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_changed == 'true' }}
+          cache-dependency-path: go.sum
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
@@ -305,12 +307,6 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.26
-          # /runsim builds PR code in the default branch's cache scope: never save from it
-          cache: ${{ github.event_name != 'issue_comment' }}
-          cache-dependency-path: go.sum
       - id: changed-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
@@ -318,6 +314,13 @@ jobs:
             **/*.go
             go.mod
             go.sum
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26
+          # Skipped builds would save an empty cache that later runs reuse, and /runsim
+          # would save PR code in the default branch's cache scope.
+          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_changed == 'true' }}
+          cache-dependency-path: go.sum
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
@@ -356,12 +359,6 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.26
-          # /runsim builds PR code in the default branch's cache scope: never save from it
-          cache: ${{ github.event_name != 'issue_comment' }}
-          cache-dependency-path: go.sum
       - id: changed-files
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
@@ -369,6 +366,13 @@ jobs:
             **/*.go
             go.mod
             go.sum
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26
+          # Skipped builds would save an empty cache that later runs reuse, and /runsim
+          # would save PR code in the default branch's cache scope.
+          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_changed == 'true' }}
+          cache-dependency-path: go.sum
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin

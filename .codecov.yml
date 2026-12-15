@@ -4,10 +4,10 @@ codecov:
   # while other jobs are still running / will soon replace its data.
   require_ci_to_pass: yes
   notify:
-    # Wait for the 11 unconditional integration uploads before computing the
+    # Wait for the 13 integration uploads that always run together before computing the
     # final status, otherwise codecov reports off an incomplete subset and
     # shows spurious drops. Upgrade and unit-test uploads are conditional.
-    after_n_builds: 11
+    after_n_builds: 13
 
 coverage:
   precision: 2

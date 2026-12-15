@@ -38,10 +38,11 @@ jobs:
         run: make lint-ci
 
   changes:
-    name: Detect changed paths (for conditional upgrade tests)
+    name: Detect changed paths (for conditional tests)
     runs-on: ubuntu-latest
     outputs:
-      upgrade: ${{ steps.decide.outputs.run }}
+      upgrade: ${{ steps.decide.outputs.upgrade }}
+      tests: ${{ steps.decide.outputs.tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: filter
@@ -64,18 +65,44 @@ jobs:
             integration_tests/configs/upgrade-*.jsonnet
             Makefile
             .github/workflows/nix.yml
+      # An ignore list, so that a path nobody thought of still runs the tests.
+      - id: relevant
+        if: github.event_name == 'pull_request'
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+        with:
+          files: |
+            **
+          files_ignore: |
+            **/*.md
+            doc/**
+            .github/**
+            .claude/**
+            .gemini/**
+            .aider.conf.yml
+            .codecov.yml
+            LICENSE
+            NOTICE
       - id: decide
+        env:
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+          UPGRADE: ${{ steps.filter.outputs.any_changed }}
+          RELEVANT: ${{ steps.relevant.outputs.any_changed }}
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=${{ steps.filter.outputs.any_changed }}" >> "$GITHUB_OUTPUT"
+          upgrade=true
+          tests=true
+          if [ "$IS_PR" = "true" ]; then
+            [ "$UPGRADE" = "true" ] || upgrade=false
+            [ "$UPGRADE" = "true" ] || [ "$RELEVANT" = "true" ] || tests=false
           fi
+          echo "upgrade=$upgrade" >> "$GITHUB_OUTPUT"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
 
   prepare:
     name: Prepare nix store (build chain-maind-test, push to cachix)
     runs-on: ubuntu-latest
     needs: [changes]
+    # Every test job needs this one, so skipping it skips them all.
+    if: needs.changes.outputs.tests == 'true'
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,7 +145,11 @@ jobs:
       - name: Build upgrade test binaries (push to cachix)
         run: nix-build integration_tests/upgrade-test.nix -o /tmp/upgrade-test
 
-  test:
+  test-shard:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b]
     runs-on: ubuntu-latest
     needs: [prepare]
     steps:
@@ -137,7 +168,7 @@ jobs:
           # in that case the push is disabled naturally.
           signingKey: "${{ secrets.CACHIX_SIGNING_KEY }}"
       - name: Run integration tests
-        run: make nix-integration-test
+        run: make nix-integration-test-normal-${{ matrix.shard }}
       - name: Convert coverage data
         run: make nix-coverage-profile
       - name: Upload coverage report
@@ -148,13 +179,22 @@ jobs:
           flags: integration_tests
       - name: Tar debug files
         if: failure()
-        run: tar cfz debug_files.tar.gz -C "${TMPDIR-/run/user/1001}/pytest-of-runner" .
+        run: tar cfz debug_files_${{ matrix.shard }}.tar.gz -C "${TMPDIR-/run/user/1001}/pytest-of-runner" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: debug_files
-          path: debug_files.tar.gz
+          name: debug_files_${{ matrix.shard }}
+          path: debug_files_${{ matrix.shard }}.tar.gz
           if-no-files-found: ignore
+
+  test:
+    runs-on: ubuntu-latest
+    needs: [changes, prepare, test-shard]
+    if: always()
+    steps:
+      - name: Aggregate shard results
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
 
   upload-cache:
     if: github.event_name == 'push'
@@ -448,12 +488,12 @@ jobs:
 
   test-slow:
     runs-on: ubuntu-latest
-    needs: [prepare, test-slow-a, test-slow-b1, test-slow-b2]
+    needs: [changes, prepare, test-slow-a, test-slow-b1, test-slow-b2]
     if: always()
     steps:
       - name: Aggregate slow test results
         run: |
-          for r in "${{ needs.prepare.result }}" "${{ needs.test-slow-a.result }}" "${{ needs.test-slow-b1.result }}" "${{ needs.test-slow-b2.result }}"; do
+          for r in "${{ needs.changes.result }}" "${{ needs.prepare.result }}" "${{ needs.test-slow-a.result }}" "${{ needs.test-slow-b1.result }}" "${{ needs.test-slow-b2.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) echo "failed: $r"; exit 1 ;;
@@ -601,7 +641,11 @@ jobs:
           path: debug_files_grpc.tar.gz
           if-no-files-found: ignore
 
-  test-tieredrewards:
+  test-tieredrewards-shard:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b]
     runs-on: ubuntu-latest
     needs: [prepare]
     steps:
@@ -617,7 +661,7 @@ jobs:
         with:
           name: crypto-com
       - name: Run integration tests
-        run: make nix-integration-test-tieredrewards
+        run: make nix-integration-test-tieredrewards-${{ matrix.shard }}
       - name: Convert coverage data
         run: make nix-coverage-profile
       - name: Upload coverage report
@@ -628,10 +672,19 @@ jobs:
           flags: integration_tests_tieredrewards
       - name: Tar debug files
         if: failure()
-        run: tar cfz debug_files_tieredrewards.tar.gz -C "${TMPDIR-/run/user/1001}/pytest-of-runner" .
+        run: tar cfz debug_files_tieredrewards_${{ matrix.shard }}.tar.gz -C "${TMPDIR-/run/user/1001}/pytest-of-runner" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: debug_files_tieredrewards
-          path: debug_files_tieredrewards.tar.gz
+          name: debug_files_tieredrewards_${{ matrix.shard }}
+          path: debug_files_tieredrewards_${{ matrix.shard }}.tar.gz
           if-no-files-found: ignore
+
+  test-tieredrewards:
+    runs-on: ubuntu-latest
+    needs: [changes, prepare, test-tieredrewards-shard]
+    if: always()
+    steps:
+      - name: Aggregate shard results
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

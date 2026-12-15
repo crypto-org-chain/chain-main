@@ -285,8 +285,18 @@ make-proto:
 ###                                Nix                                      ###
 ###############################################################################
 # nix installation: https://nixos.org/download.html
+NORMAL_TESTS = 'not upgrade and not upgrade_reserve and not ledger and not slow and not ibc and not byzantine and not gov and not grpc and not solomachine and not hybrid and not tieredrewards'
+# Roughly half of the run time; the other shard takes every file not listed here.
+NORMAL_SHARD_A = $(addprefix integration_tests/,test_mldsa.py test_key_rotation.py test_staking.py test_basic.py)
+
 nix-integration-test: check-network make-proto
-	nix-shell ./integration_tests/shell.nix --run "pytest -v -m 'not upgrade and not upgrade_reserve and not ledger and not slow and not ibc and not byzantine and not gov and not grpc and not solomachine and not hybrid and not tieredrewards'"
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m $(NORMAL_TESTS)"
+
+nix-integration-test-normal-a: check-network make-proto
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m $(NORMAL_TESTS) $(NORMAL_SHARD_A)"
+
+nix-integration-test-normal-b: check-network make-proto
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m $(NORMAL_TESTS) $(addprefix --ignore=,$(NORMAL_SHARD_A))"
 
 nix-integration-test-solomachine: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m solomachine"
@@ -335,6 +345,12 @@ nix-integration-test-base-rewards: check-network
 
 nix-integration-test-tieredrewards: check-network
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m 'tieredrewards and not slow'"
+
+nix-integration-test-tieredrewards-a: check-network
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m 'tieredrewards and not slow' integration_tests/test_tieredrewards.py"
+
+nix-integration-test-tieredrewards-b: check-network
+	nix-shell ./integration_tests/shell.nix --run "pytest -v -m 'tieredrewards and not slow' --ignore=integration_tests/test_tieredrewards.py"
 
 nix-integration-test-grpc: check-network make-proto
 	nix-shell ./integration_tests/shell.nix --run "pytest -v -m grpc"
