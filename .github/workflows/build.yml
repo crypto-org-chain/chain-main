@@ -12,11 +12,12 @@ on:
 
 # issue_comment runs have the default branch as github.ref, so grouping them by ref
 # would let any PR comment cancel the master build.
+# The actor keeps an outsider's /runsim from cancelling a maintainer's run.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{
       github.event_name != 'issue_comment' && github.ref
-      || startsWith(github.event.comment.body, '/runsim') && format('runsim-{0}', github.event.issue.number)
+      || startsWith(github.event.comment.body, '/runsim') && format('runsim-{0}-{1}', github.event.issue.number, github.actor)
       || github.run_id }}
   cancel-in-progress: true
 
@@ -112,18 +113,18 @@ jobs:
           go-version: 1.26
           # Skipped builds would save an empty cache that later runs reuse, and /runsim
           # would save PR code in the default branch's cache scope.
-          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_changed == 'true' }}
+          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_modified == 'true' }}
           cache-dependency-path: go.sum
       - name: Set GOBIN
         run: |
           echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
       - name: build
         if: | 
-          steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'issue_comment'
+          steps.changed-files.outputs.any_modified == 'true' || github.event_name == 'issue_comment'
         run: make build
       - name: test
         run: make test
-        if: "steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'issue_comment'"
+        if: "steps.changed-files.outputs.any_modified == 'true' || github.event_name == 'issue_comment'"
       - name: Upload coverage report
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
@@ -177,7 +178,7 @@ jobs:
             go.mod
             go.sum
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           name: crypto-com
           # github don't pass secrets for pull request from fork repos,
@@ -188,7 +189,7 @@ jobs:
         env:
           RELEASE_TARGETS: ${{ matrix.target }}
           RELEASE_NETWORKS: ${{ matrix.network }}
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: "chain-maind-tarball-${{ matrix.target }}-${{ matrix.network }}"
@@ -253,17 +254,17 @@ jobs:
           go-version: 1.26
           # Skipped builds would save an empty cache that later runs reuse, and /runsim
           # would save PR code in the default branch's cache scope.
-          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_changed == 'true' }}
+          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_modified == 'true' }}
           cache-dependency-path: go.sum
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
-        if: "steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'issue_comment'"
+        if: "steps.changed-files.outputs.any_modified == 'true' || github.event_name == 'issue_comment'"
       - name: test-sim-nondeterminism
         run: |
           make test-sim-nondeterminism
-        if: "steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'issue_comment'"
+        if: "steps.changed-files.outputs.any_modified == 'true' || github.event_name == 'issue_comment'"
       - name: Create file status_sim1.txt and write the job status into it
         if: github.event_name == 'issue_comment'
         run: |
@@ -305,17 +306,17 @@ jobs:
           go-version: 1.26
           # Skipped builds would save an empty cache that later runs reuse, and /runsim
           # would save PR code in the default branch's cache scope.
-          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_changed == 'true' }}
+          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_modified == 'true' }}
           cache-dependency-path: go.sum
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
-        if: "steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'issue_comment'"
+        if: "steps.changed-files.outputs.any_modified == 'true' || github.event_name == 'issue_comment'"
       - name: test-sim-import-export
         run: |
           make test-sim-import-export
-        if: "steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'issue_comment'"
+        if: "steps.changed-files.outputs.any_modified == 'true' || github.event_name == 'issue_comment'"
       - name: Create file status_sim2.txt and write the job status into it
         if: github.event_name == 'issue_comment'
         run: |
@@ -357,17 +358,17 @@ jobs:
           go-version: 1.26
           # Skipped builds would save an empty cache that later runs reuse, and /runsim
           # would save PR code in the default branch's cache scope.
-          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_changed == 'true' }}
+          cache: ${{ github.event_name != 'issue_comment' && steps.changed-files.outputs.any_modified == 'true' }}
           cache-dependency-path: go.sum
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-runsim-binary
-        if: "steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'issue_comment'"
+        if: "steps.changed-files.outputs.any_modified == 'true' || github.event_name == 'issue_comment'"
       - name: test-sim-after-import
         run: |
           make test-sim-after-import
-        if: "steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'issue_comment'"
+        if: "steps.changed-files.outputs.any_modified == 'true' || github.event_name == 'issue_comment'"
       - name: Create file status_sim3.txt and write the job status into it
         if: github.event_name == 'issue_comment'
         run: |
@@ -457,13 +458,13 @@ jobs:
             go.mod
             go.sum
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           extra_nix_config: |
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: update gomod2nix
         run: nix run .#update-gomod2nix
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - name: check working directory is clean
         id: changes
         run: |

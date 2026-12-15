@@ -70,6 +70,9 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
+          # Unlike the local diff, the API also lists submodule bumps.
+          use_rest_api: true
+          output_renamed_files_as_deleted_and_added: true
           files: |
             **
           files_ignore: |
@@ -85,8 +88,8 @@ jobs:
       - id: decide
         env:
           IS_PR: ${{ github.event_name == 'pull_request' }}
-          UPGRADE: ${{ steps.filter.outputs.any_changed }}
-          RELEVANT: ${{ steps.relevant.outputs.any_changed }}
+          UPGRADE: ${{ steps.filter.outputs.any_modified }}
+          RELEVANT: ${{ steps.relevant.outputs.any_modified }}
         run: |
           upgrade=true
           tests=true

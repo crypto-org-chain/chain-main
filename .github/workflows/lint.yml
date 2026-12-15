@@ -30,11 +30,11 @@ jobs:
             *.mod
             *.sum
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           go-version: '1.26'
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
         with:
           name: crypto-com
           signingKey: "${{ secrets.CACHIX_SIGNING_KEY }}"
@@ -50,7 +50,7 @@ jobs:
           go build -tags $BUILD_TAGS ./cmd/chain-maind
           golangci-lint run --fix --output.text.path stdout --path-prefix=./ --timeout 30m --build-tags $BUILD_TAGS
         # Check only if there are differences in the source code
-        if: steps.changed-files.outputs.any_changed == 'true'
+        if: steps.changed-files.outputs.any_modified == 'true'
       - name: check working directory is clean
         id: changes
         run: |
