@@ -1,6 +1,8 @@
 package app_test
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	tmproto "github.com/cometbft/cometbft/proto/tendermint/types"
@@ -173,7 +175,7 @@ func (suite *AppTestSuite) TestV9ReserveSweep() {
 			wantShortfall: tranche, wantType: "*types.PeriodicVestingAccount",
 		},
 		{
-			name: "fully unlocked reserve (Croeseid): nothing swept",
+			name: "fully unlocked reserve: nothing swept",
 			setup: func() {
 				suite.setPeriodicReserve(tranche, 60, 60, dust)
 				suite.prefundEscrow(total, false)
@@ -344,6 +346,130 @@ func (suite *AppTestSuite) TestReserveBurnSpecs() {
 	suite.Require().Equal(int64(2628000), mainnet.PeriodSeconds)
 	suite.Require().Equal("tcro1t7y7hzl3spx8pdqfzsmw5u5n3y2fwg2nh9rngm", specs["testnet-croeseid-4"].ReserveAddress)
 	suite.Require().Zero(specs["testnet-croeseid-4"].ScheduleStart, "testnets burn #1 in the upgrade block")
+}
+
+func (suite *AppTestSuite) TestV9CroeseidPrefundsEscrowFromReserve() {
+	const croeseidID = "testnet-croeseid-4"
+	spec := app.ReserveBurnSpecs()[croeseidID]
+	total := spec.TotalToBurn
+	minted := math.NewIntWithDecimal(7, 18)
+	zero := math.ZeroInt()
+	_, bz, err := bech32.DecodeAndConvert(spec.ReserveAddress)
+	suite.Require().NoError(err)
+	reserve := sdk.AccAddress(bz)
+	escrow := authtypes.NewModuleAddress(supplytypes.ReserveBurnAccount)
+	funder := sdk.AccAddress("croeseid_funder_____")
+
+	const (
+		vested = iota + 1
+		plain
+		missing
+	)
+	testCases := []struct {
+		name           string
+		account        int
+		reserveBalance math.Int
+		prefund        math.Int
+		failSend       bool
+		wantMoved      math.Int
+		wantShortfall  math.Int
+	}{
+		{name: "live state: 70B vested, not prefunded", account: vested, reserveBalance: minted, prefund: zero, wantMoved: total, wantShortfall: zero},
+		{name: "partly prefunded", account: vested, reserveBalance: minted, prefund: math.NewInt(7), wantMoved: total.SubRaw(7), wantShortfall: zero},
+		{name: "exactly prefunded", account: vested, reserveBalance: minted, prefund: total, wantMoved: zero, wantShortfall: zero},
+		{name: "over-prefunded", account: vested, reserveBalance: minted, prefund: total.AddRaw(7), wantMoved: zero, wantShortfall: zero},
+		{name: "reserve holds exactly the total", account: vested, reserveBalance: total, prefund: zero, wantMoved: total, wantShortfall: zero},
+		{name: "reserve below the total", account: vested, reserveBalance: total.SubRaw(9), prefund: zero, wantMoved: total.SubRaw(9), wantShortfall: math.NewInt(9)},
+		{name: "reserve holds less than one burn", account: vested, reserveBalance: math.NewInt(1), prefund: zero, wantMoved: math.NewInt(1), wantShortfall: total.SubRaw(1)},
+		{name: "empty reserve", account: vested, reserveBalance: zero, prefund: zero, wantMoved: zero, wantShortfall: total},
+		{name: "empty reserve, partly prefunded", account: vested, reserveBalance: zero, prefund: math.NewInt(7), wantMoved: zero, wantShortfall: total.SubRaw(7)},
+		{name: "reserve account does not exist", account: missing, reserveBalance: zero, prefund: zero, wantMoved: zero, wantShortfall: total},
+		{name: "reserve is a plain account", account: plain, reserveBalance: minted, prefund: zero, wantMoved: total, wantShortfall: zero},
+		{name: "send fails: nothing moves", account: vested, reserveBalance: minted, prefund: zero, failSend: true, wantMoved: zero, wantShortfall: total},
+	}
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			suite.app = testutil.Setup(false, func(a *app.ChainApp, gs app.GenesisState) app.GenesisState {
+				var bankGenesis banktypes.GenesisState
+				a.AppCodec().MustUnmarshalJSON(gs[banktypes.ModuleName], &bankGenesis)
+				coins := suite.bond(minted.MulRaw(2))
+				bankGenesis.Balances = append(bankGenesis.Balances, banktypes.Balance{Address: funder.String(), Coins: coins})
+				bankGenesis.Supply = bankGenesis.Supply.Add(coins...)
+				gs[banktypes.ModuleName] = a.AppCodec().MustMarshalJSON(&bankGenesis)
+				return gs
+			})
+			suite.ctx = suite.app.NewContext(false).WithBlockHeader(tmproto.Header{
+				Height: 1, ChainID: testutil.ChainID, Time: time.Date(2026, 12, 21, 5, 0, 0, 0, time.UTC),
+			})
+			bank := suite.app.BankKeeper
+			if tc.reserveBalance.IsPositive() {
+				suite.Require().NoError(bank.SendCoins(suite.ctx, funder, reserve, suite.bond(tc.reserveBalance)))
+			}
+			if tc.prefund.IsPositive() {
+				suite.Require().NoError(bank.SendCoins(suite.ctx, funder, escrow, suite.bond(tc.prefund)))
+			}
+			switch tc.account {
+			case vested:
+				// v5 stored the reserve with account number 0, which another account already had.
+				base := authtypes.NewBaseAccount(reserve, nil, 0, 0)
+				periods := vestingtypes.Periods{{Length: 36000, Amount: suite.bond(minted)}}
+				pva, err := vestingtypes.NewPeriodicVestingAccount(base, suite.bond(minted), 1741152255, periods)
+				suite.Require().NoError(err)
+				bz, err := suite.app.AppCodec().MarshalInterface(pva)
+				suite.Require().NoError(err)
+				key := append(authtypes.AddressStoreKeyPrefix.Bytes(), reserve...)
+				suite.ctx.KVStore(suite.app.GetKey(authtypes.StoreKey)).Set(key, bz)
+			case missing:
+				suite.Require().Nil(suite.app.AccountKeeper.GetAccount(suite.ctx, reserve))
+			}
+			if tc.failSend {
+				bank.AppendSendRestriction(func(_ context.Context, from, to sdk.AccAddress, _ sdk.Coins) (sdk.AccAddress, error) {
+					if from.Equals(reserve) {
+						return nil, errors.New("send rejected")
+					}
+					return to, nil
+				})
+			}
+			numberZero, err := suite.app.AccountKeeper.Accounts.Indexes.Number.MatchExact(suite.ctx, 0)
+			suite.Require().NoError(err)
+			suite.Require().NotEqual(reserve, numberZero)
+			anchor := suite.effectiveSupply()
+			escrowed := tc.prefund.Add(tc.wantMoved)
+
+			ctx := suite.applyV9(croeseidID)
+
+			k := suite.app.SupplyKeeper
+			cfg, found, err := k.GetBurnConfig(ctx)
+			suite.Require().NoError(err)
+			suite.Require().True(found)
+			suite.Require().Equal(escrowed.String(), cfg.Prefunded.String())
+			suite.Require().True(cfg.Swept.IsZero())
+			suite.Require().Equal(tc.wantShortfall.String(), cfg.FundingShortfall().String())
+			suite.Require().Equal(anchor, cfg.MaxSupplyAnchor, "moving coins to the escrow does not change supply")
+			suite.Require().Equal(escrowed.String(), k.Escrow(ctx, sdk.DefaultBondDenom).String())
+			suite.Require().Equal(tc.reserveBalance.Sub(tc.wantMoved).String(), bank.GetBalance(ctx, reserve, sdk.DefaultBondDenom).Amount.String())
+
+			for _, addr := range []sdk.AccAddress{numberZero, reserve} {
+				if acc := suite.app.AccountKeeper.GetAccount(ctx, addr); acc != nil {
+					suite.Require().NotPanics(func() { suite.app.AccountKeeper.SetAccount(ctx, acc) }, "account sharing number 0 stays usable")
+				}
+			}
+
+			burned := zero
+			for seq := spec.FirstSeq; seq <= spec.LastSeq; seq++ {
+				ctx = ctx.WithBlockTime(time.Unix(cfg.DueTime(seq), 0))
+				suite.Require().NoError(k.BeginBlocker(ctx))
+				record, err := k.BurnRecords.Get(ctx, seq)
+				suite.Require().NoError(err)
+				want := math.MinInt(spec.AmountPerBurn, escrowed.Sub(burned))
+				suite.Require().Equal(want.String(), record.BurnedAmount.String(), "burn #%d", seq)
+				burned = burned.Add(want)
+			}
+			suite.Require().Equal(math.MinInt(total, escrowed).String(), burned.String())
+			suite.Require().Equal(escrowed.Sub(burned).String(), k.Escrow(ctx, sdk.DefaultBondDenom).String())
+			suite.Require().Equal(anchor.Sub(burned).String(), suite.effectiveSupply().String())
+		})
+	}
 }
 
 func (suite *AppTestSuite) TestMintAndInflationAreGone() {

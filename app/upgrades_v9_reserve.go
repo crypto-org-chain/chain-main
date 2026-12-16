@@ -13,6 +13,8 @@ import (
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
 )
 
+const croeseidChainID = "testnet-croeseid-4"
+
 // ReserveBurnSpec is the per-chain Strategic Reserve burn schedule of the v9 upgrade (ADR 008).
 type ReserveBurnSpec struct {
 	// ReserveAddress is bech32 with the chain's own prefix; only its bytes are used.
@@ -41,7 +43,7 @@ func ReserveBurnSpecs() map[string]ReserveBurnSpec {
 			ScheduleStart:  1742267037,
 			PeriodSeconds:  2628000,
 		},
-		"testnet-croeseid-4": {
+		croeseidChainID: {
 			ReserveAddress: "tcro1t7y7hzl3spx8pdqfzsmw5u5n3y2fwg2nh9rngm",
 			TotalToBurn:    total,
 			AmountPerBurn:  perBurn,
@@ -76,6 +78,10 @@ func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 	}
 	reserveAddr := sdk.AccAddress(bz)
 	escrowAddr := authtypes.NewModuleAddress(supplytypes.ReserveBurnAccount)
+
+	if ctx.ChainID() == croeseidChainID {
+		app.prefundCroeseidEscrow(ctx, reserveAddr, escrowAddr, spec.TotalToBurn, bondDenom)
+	}
 
 	prefunded := app.BankKeeper.GetBalance(ctx, escrowAddr, bondDenom).Amount
 	reserveBefore := app.BankKeeper.GetBalance(ctx, reserveAddr, bondDenom).Amount
@@ -149,6 +155,29 @@ func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 		"swept", swept, "total_escrowed", cfg.TotalEscrowed(), "funding_shortfall", cfg.FundingShortfall(),
 		"max_supply_anchor", effective, "first_due", cfg.DueTime(cfg.FirstSeq))
 	return nil
+}
+
+// prefundCroeseidEscrow tops the escrow up to total from the Croeseid reserve: its coins are all
+// vested, and no known key holder can send them before the upgrade as on mainnet. It never fails
+// the upgrade: whatever it cannot move shows as funding_shortfall.
+func (app *ChainApp) prefundCroeseidEscrow(ctx sdk.Context, reserve, escrow sdk.AccAddress, total math.Int, bondDenom string) {
+	logger := ctx.Logger()
+	missing := total.Sub(app.BankKeeper.GetBalance(ctx, escrow, bondDenom).Amount)
+	amount := math.MinInt(missing, app.BankKeeper.SpendableCoins(ctx, reserve).AmountOf(bondDenom))
+	if amount.LT(missing) {
+		logger.Error("v9: reserve cannot cover the escrow", "reserve", reserve.String(), "missing", missing, "spendable", amount)
+	}
+	if !amount.IsPositive() {
+		return
+	}
+	cacheCtx, write := ctx.CacheContext()
+	coins := sdk.NewCoins(sdk.NewCoin(bondDenom, amount))
+	if err := app.BankKeeper.SendCoinsFromAccountToModule(cacheCtx, reserve, supplytypes.ReserveBurnAccount, coins); err != nil {
+		logger.Error("v9: prefunding the escrow failed", "reserve", reserve.String(), "amount", amount, "error", err)
+		return
+	}
+	write()
+	logger.Info("v9: prefunded the escrow from the reserve", "reserve", reserve.String(), "amount", amount)
 }
 
 // removeMintModuleAccount deletes the x/mint module account when it is empty, so no
