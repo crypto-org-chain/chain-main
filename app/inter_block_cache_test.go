@@ -21,8 +21,6 @@ import (
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 )
 
-const interBlockCacheWarning = "inter-block-cache is ignored"
-
 type lockedBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -52,21 +50,19 @@ func (s *InterBlockCacheTestSuite) TestInterBlockCacheIgnored() {
 	testCases := []struct {
 		name     string
 		malleate func(opts simtestutil.AppOptionsMap)
-		expWarn  bool
 	}{
 		{
-			name:     "iavl with the flag on warns",
+			name:     "iavl with the flag on",
 			malleate: func(simtestutil.AppOptionsMap) {},
-			expWarn:  true,
 		},
 		{
-			name: "iavl with the flag off is silent",
+			name: "iavl with the flag off",
 			malleate: func(opts simtestutil.AppOptionsMap) {
 				opts[server.FlagInterBlockCache] = false
 			},
 		},
 		{
-			name: "memiavl never used the cache, so it is silent",
+			name: "memiavl",
 			malleate: func(opts simtestutil.AppOptionsMap) {
 				opts[memiavlstore.FlagMemIAVL] = true
 			},
@@ -92,11 +88,8 @@ func (s *InterBlockCacheTestSuite) TestInterBlockCacheIgnored() {
 				_, wrapped := chainApp.CommitMultiStore().GetKVStore(chainApp.GetKey(name)).(*cache.CommitKVStoreCache)
 				s.Require().False(wrapped, "store %s is wrapped by the inter-block cache", name)
 			}
-			if tc.expWarn {
-				s.Require().Contains(logs.String(), interBlockCacheWarning)
-			} else {
-				s.Require().NotContains(logs.String(), interBlockCacheWarning)
-			}
+			// export prints its JSON to the same stdout the logger writes to.
+			s.Require().NotContains(logs.String(), server.FlagInterBlockCache)
 		})
 	}
 }

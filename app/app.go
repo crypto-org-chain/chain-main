@@ -265,9 +265,6 @@ func New(
 	chainId := cast.ToString(appOpts.Get(flags.FlagChainID))
 	baseAppOptions = memiavlstore.SetupMemIAVL(logger, homePath, appOpts, false, false, cacheSize, chainId, baseAppOptions)
 	// A gRPC Simulate read racing a FinalizeBlock write can leave a stale value in the inter-block cache, so the next block diverges the app hash.
-	if cast.ToBool(appOpts.Get(server.FlagInterBlockCache)) && !cast.ToBool(appOpts.Get(memiavlstore.FlagMemIAVL)) {
-		logger.Warn("inter-block-cache is ignored, a Simulate read racing block commit can leave it stale; set inter-block-cache = false to silence this")
-	}
 	baseAppOptions = append(baseAppOptions, baseapp.SetInterBlockCache(nil))
 	// NOTE we use custom transaction decoder that supports the sdk.Tx interface instead of sdk.StdTx
 	// SDK v0.54+ disables the block gas meter by default; keep it on as in v8, since with

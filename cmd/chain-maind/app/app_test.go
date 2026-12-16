@@ -1,9 +1,12 @@
 package app_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -12,10 +15,14 @@ import (
 	"github.com/crypto-org-chain/chain-main/v8/app/params"
 	cmd "github.com/crypto-org-chain/chain-main/v8/cmd/chain-maind/app"
 	"github.com/crypto-org-chain/chain-main/v8/config"
+	memiavlstore "github.com/crypto-org-chain/cronos-store/store"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/suite"
 
+	"cosmossdk.io/log/v2"
+
 	"github.com/cosmos/cosmos-sdk/client/flags"
+	"github.com/cosmos/cosmos-sdk/server"
 	svrcmd "github.com/cosmos/cosmos-sdk/server/cmd"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
@@ -122,6 +129,38 @@ func (s *GenesisCmdTestSuite) TestGeneratedGenesis() {
 				sdk.NewCoins(sdk.NewCoin(config.BaseCoinUnit, govv1.DefaultMinExpeditedDepositTokens)),
 				sdk.NewCoins(gov.Params.ExpeditedMinDeposit...),
 			)
+		})
+	}
+}
+
+func (s *GenesisCmdTestSuite) TestStartWarnsIgnoredInterBlockCache() {
+	startCmd, _, err := s.rootCmd.Find([]string{"start"})
+	s.Require().NoError(err)
+
+	testCases := []struct {
+		name            string
+		interBlockCache bool
+		memIAVL         bool
+		expWarn         bool
+	}{
+		{name: "iavl with the flag on", interBlockCache: true, expWarn: true},
+		{name: "iavl with the flag off"},
+		{name: "memiavl with the flag on", interBlockCache: true, memIAVL: true},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			var logs bytes.Buffer
+			serverCtx := server.NewDefaultContext()
+			serverCtx.Logger = log.NewLogger(&logs)
+			serverCtx.Viper.Set(server.FlagInterBlockCache, tc.interBlockCache)
+			serverCtx.Viper.Set(memiavlstore.FlagMemIAVL, tc.memIAVL)
+			startCmd.SetContext(context.WithValue(s.T().Context(), server.ServerContextKey, serverCtx))
+			defer startCmd.SetContext(nil) //nolint:staticcheck // cobra inherits the root context only when a command has none
+
+			startCmd.PreRun(startCmd, nil)
+
+			s.Require().Equal(tc.expWarn, strings.Contains(logs.String(), "inter-block-cache is ignored"))
 		})
 	}
 }
