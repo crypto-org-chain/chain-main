@@ -14,8 +14,10 @@ import (
 	"github.com/crypto-org-chain/chain-main/v8/app/params"
 	"github.com/crypto-org-chain/chain-main/v8/config"
 	chainmaincli "github.com/crypto-org-chain/chain-main/v8/x/chainmain/client/cli"
+	memiavlstore "github.com/crypto-org-chain/cronos-store/store"
 	memiavlcfg "github.com/crypto-org-chain/cronos-store/store/config"
 	"github.com/imdario/mergo"
+	"github.com/spf13/cast"
 	"github.com/spf13/cobra"
 
 	"cosmossdk.io/log/v2"
@@ -261,6 +263,17 @@ func genesisCommand(txConfig client.TxConfig, basicManager module.BasicManager, 
 }
 
 func addModuleInitFlags(startCmd *cobra.Command) {
+	// Only start warns: the logger writes to stdout, where export and module-hash-by-height print JSON.
+	startCmd.PreRun = func(cmd *cobra.Command, _ []string) {
+		serverCtx := server.GetServerContextFromCmd(cmd)
+		warnIgnoredInterBlockCache(serverCtx.Logger, serverCtx.Viper)
+	}
+}
+
+func warnIgnoredInterBlockCache(logger log.Logger, appOpts servertypes.AppOptions) {
+	if cast.ToBool(appOpts.Get(server.FlagInterBlockCache)) && !cast.ToBool(appOpts.Get(memiavlstore.FlagMemIAVL)) {
+		logger.Warn("inter-block-cache is ignored, a Simulate read racing block commit can leave it stale; set inter-block-cache = false to silence this")
+	}
 }
 
 func queryCommand() *cobra.Command {
