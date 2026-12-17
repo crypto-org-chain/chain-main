@@ -21,6 +21,7 @@
 - [#1331](https://github.com/crypto-org-chain/chain-main/pull/1331) fix(x/tieredrewards)!: use bond denom balance for rewards pool check and position withdrawals.
 - [#1332](https://github.com/crypto-org-chain/chain-main/pull/1332) fix(app)!: reject transaction fees in denoms other than the bond denom, disable `MsgDepositValidatorRewardsPool` and `MsgFundCommunityPool` and remove non-bond denoms from distribution state in the v9 upgrade.
 - [#1354](https://github.com/crypto-org-chain/chain-main/pull/1354) fix(app): ignore the inter-block cache to stop stale reads diverging the app hash.
+- [#1356](https://github.com/crypto-org-chain/chain-main/pull/1356) fix(app)!: fund the croeseid reserve burn from the reserve account.
 - [#1355](https://github.com/crypto-org-chain/chain-main/pull/1355) fix(deps): pin cosmos-sdk to the check state and inter-block cache fixes.
 
 ### Chores
@@ -29,6 +30,7 @@
 - [#1310](https://github.com/crypto-org-chain/chain-main/pull/1310) chore(integration_tests): build upgrade-test binaries from source via flakes.
 - [#1336](https://github.com/crypto-org-chain/chain-main/pull/1336) chore(deps): pin cronos-store to v1.10.0 and iavl to crypto-org-chain release/v1.2.x
 - [#1337](https://github.com/crypto-org-chain/chain-main/pull/1337) chore(deps): pin ibc-go to v11.2.1-rc.2-cronos, see `doc/release-notes/v9.md`.
+- [#1350](https://github.com/crypto-org-chain/chain-main/pull/1350) chore(deps): bump go to 1.26.12.
 
 ## v7.1.0
 
