@@ -348,7 +348,7 @@ func (suite *AppTestSuite) TestReserveBurnSpecs() {
 	suite.Require().Zero(specs["testnet-croeseid-4"].ScheduleStart, "testnets burn #1 in the upgrade block")
 }
 
-func (suite *AppTestSuite) TestV9CroeseidPrefundsEscrowFromReserve() {
+func (suite *AppTestSuite) TestV9CroeseidSweepsSpendableReserve() {
 	const croeseidID = "testnet-croeseid-4"
 	spec := app.ReserveBurnSpecs()[croeseidID]
 	total := spec.TotalToBurn
@@ -442,8 +442,8 @@ func (suite *AppTestSuite) TestV9CroeseidPrefundsEscrowFromReserve() {
 			cfg, found, err := k.GetBurnConfig(ctx)
 			suite.Require().NoError(err)
 			suite.Require().True(found)
-			suite.Require().Equal(escrowed.String(), cfg.Prefunded.String())
-			suite.Require().True(cfg.Swept.IsZero())
+			suite.Require().Equal(tc.prefund.String(), cfg.Prefunded.String())
+			suite.Require().Equal(tc.wantMoved.String(), cfg.Swept.String())
 			suite.Require().Equal(tc.wantShortfall.String(), cfg.FundingShortfall().String())
 			suite.Require().Equal(anchor, cfg.MaxSupplyAnchor, "moving coins to the escrow does not change supply")
 			suite.Require().Equal(escrowed.String(), k.Escrow(ctx, sdk.DefaultBondDenom).String())

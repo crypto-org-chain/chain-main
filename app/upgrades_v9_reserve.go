@@ -63,8 +63,8 @@ func ReserveBurnSpecs() map[string]ReserveBurnSpec {
 }
 
 // seedReserveBurn sweeps the reserve's locked coins into the reserve_burn escrow and writes
-// the burn configuration with the supply cap anchor. It only takes coins the owner cannot
-// spend; anything else missing from the escrow shows as funding_shortfall.
+// the burn configuration with the supply cap anchor. Except on Croeseid, it only takes coins the
+// owner cannot spend; anything else missing from the escrow shows as funding_shortfall.
 func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 	logger := ctx.Logger()
 	spec, ok := ReserveBurnSpecs()[ctx.ChainID()]
@@ -78,10 +78,6 @@ func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 	}
 	reserveAddr := sdk.AccAddress(bz)
 	escrowAddr := authtypes.NewModuleAddress(supplytypes.ReserveBurnAccount)
-
-	if ctx.ChainID() == croeseidChainID {
-		app.prefundCroeseidEscrow(ctx, reserveAddr, escrowAddr, spec.TotalToBurn, bondDenom)
-	}
 
 	prefunded := app.BankKeeper.GetBalance(ctx, escrowAddr, bondDenom).Amount
 	reserveBefore := app.BankKeeper.GetBalance(ctx, reserveAddr, bondDenom).Amount
@@ -111,6 +107,11 @@ func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 		}
 	} else {
 		logger.Error("v9: reserve is not a periodic vesting account, nothing swept", "account_type", accountType)
+	}
+
+	if ctx.ChainID() == croeseidChainID {
+		missing := spec.TotalToBurn.Sub(prefunded).Sub(swept)
+		swept = swept.Add(app.sweepCroeseidReserve(ctx, reserveAddr, missing, bondDenom))
 	}
 
 	effective, _, _ := app.SupplyKeeper.EffectiveSupply(ctx, bondDenom)
@@ -157,27 +158,27 @@ func (app *ChainApp) seedReserveBurn(ctx sdk.Context, bondDenom string) error {
 	return nil
 }
 
-// prefundCroeseidEscrow tops the escrow up to total from the Croeseid reserve: its coins are all
-// vested, and no known key holder can send them before the upgrade as on mainnet. It never fails
-// the upgrade: whatever it cannot move shows as funding_shortfall.
-func (app *ChainApp) prefundCroeseidEscrow(ctx sdk.Context, reserve, escrow sdk.AccAddress, total math.Int, bondDenom string) {
+// sweepCroeseidReserve moves up to missing spendable coins from the Croeseid reserve to the escrow
+// and returns the amount moved: the coins are all vested, and no known key holder can send them
+// before the upgrade as on mainnet. It never fails the upgrade: the rest shows as funding_shortfall.
+func (app *ChainApp) sweepCroeseidReserve(ctx sdk.Context, reserve sdk.AccAddress, missing math.Int, bondDenom string) math.Int {
 	logger := ctx.Logger()
-	missing := total.Sub(app.BankKeeper.GetBalance(ctx, escrow, bondDenom).Amount)
 	amount := math.MinInt(missing, app.BankKeeper.SpendableCoins(ctx, reserve).AmountOf(bondDenom))
 	if amount.LT(missing) {
 		logger.Error("v9: reserve cannot cover the escrow", "reserve", reserve.String(), "missing", missing, "spendable", amount)
 	}
 	if !amount.IsPositive() {
-		return
+		return math.ZeroInt()
 	}
 	cacheCtx, write := ctx.CacheContext()
 	coins := sdk.NewCoins(sdk.NewCoin(bondDenom, amount))
 	if err := app.BankKeeper.SendCoinsFromAccountToModule(cacheCtx, reserve, supplytypes.ReserveBurnAccount, coins); err != nil {
-		logger.Error("v9: prefunding the escrow failed", "reserve", reserve.String(), "amount", amount, "error", err)
-		return
+		logger.Error("v9: sweeping the spendable reserve failed", "reserve", reserve.String(), "amount", amount, "error", err)
+		return math.ZeroInt()
 	}
 	write()
-	logger.Info("v9: prefunded the escrow from the reserve", "reserve", reserve.String(), "amount", amount)
+	logger.Info("v9: swept the spendable reserve", "reserve", reserve.String(), "amount", amount)
+	return amount
 }
 
 // removeMintModuleAccount deletes the x/mint module account when it is empty, so no
