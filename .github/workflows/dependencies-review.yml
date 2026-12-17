@@ -38,8 +38,9 @@ jobs:
             exit 1
           fi
 
-          # GO-2025-3443 is accepted
-          found=$(grep '^Vulnerability #' govulncheck-output.txt | grep -oE 'GO-[0-9]{4}-[0-9]+' | sort -u | grep -vx 'GO-2025-3443' || true)
+          # GO-2025-3443 is accepted.
+          # GO-2026-5932 (deprecated x/crypto/openpgp) has no fix; only local keyring armoring in the `keys` CLI reaches it.
+          found=$(grep '^Vulnerability #' govulncheck-output.txt | grep -oE 'GO-[0-9]{4}-[0-9]+' | sort -u | grep -vx -e 'GO-2025-3443' -e 'GO-2026-5932' || true)
           if [ -n "$found" ]; then
             echo "::error::vulnerabilities found:" $found
             exit 1
