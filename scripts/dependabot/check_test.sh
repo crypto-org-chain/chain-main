@@ -62,7 +62,7 @@ dockerfile registry.Dockerfile "FROM golang:1.27-alpine AS build" "RUN make" "FR
 dockerfile stage.Dockerfile "FROM golang:1.27-alpine AS builder" "RUN make" "FROM --platform=linux/amd64 ghcr.io:443/org/alpine:3.20@sha256:aaa"
 dockerfile run.Dockerfile "FROM golang:1.27-alpine AS build" "RUN make install" "FROM --platform=linux/amd64 ghcr.io:443/org/alpine:3.20@sha256:aaa"
 dockerfile cont-base.Dockerfile "FROM golang:1.27-alpine AS build" "RUN echo \\" "FROM x:1"
-dockerfile cont-new.Dockerfile "FROM golang:1.27-alpine AS build" "RUN echo \\" "FROM x:\$(curl evil)"
+dockerfile cont-new.Dockerfile "FROM golang:1.27-alpine AS build" "RUN echo \\" "FROM x:2"
 dockerfile heredoc-base.Dockerfile "FROM golang:1.27-alpine AS build" "RUN <<EOF" "FROM x:1" "EOF"
 dockerfile heredoc-new.Dockerfile "FROM golang:1.27-alpine AS build" "RUN <<EOF" "FROM x:2" "EOF"
 dockerfile var-base.Dockerfile "ARG TAG=1" "FROM golang:\${TAG}"
@@ -73,7 +73,7 @@ dockerfile untagged-base.Dockerfile "FROM golang:1.27-alpine AS build" "FROM bui
 dockerfile untagged-new.Dockerfile "FROM golang:1.27-alpine AS build" "FROM build:3.21"
 dockerfile unproposed.Dockerfile "FROM golang:1.26-alpine AS build" "RUN make" "FROM --platform=linux/amd64 ghcr.io:443/org/alpine:3.21@sha256:bbb"
 dockerfile comment-cont-base.Dockerfile "RUN echo \\" "# note" "" "FROM x:1"
-dockerfile comment-cont-new.Dockerfile "RUN echo \\" "# note" "" "FROM x:1.27.1-alpine;evil"
+dockerfile comment-cont-new.Dockerfile "RUN echo \\" "# note" "" "FROM x:2"
 dockerfile digest-base.Dockerfile "FROM zondax/zemu@sha256:aaa"
 dockerfile digest-new.Dockerfile "FROM zondax/zemu@sha256:bbb"
 
@@ -145,15 +145,16 @@ expect "from-tags-only: image name" hold "" from-tags-only "$tmp/base.Dockerfile
 expect "from-tags-only: registry" hold "" from-tags-only "$tmp/base.Dockerfile" "$tmp/registry.Dockerfile" 1.27.1-alpine 3.21
 expect "from-tags-only: stage name" hold "" from-tags-only "$tmp/base.Dockerfile" "$tmp/stage.Dockerfile" 1.27.1-alpine 3.21
 expect "from-tags-only: RUN line" hold "" from-tags-only "$tmp/base.Dockerfile" "$tmp/run.Dockerfile" 1.27.1-alpine 3.21
-expect "from-tags-only: FROM inside a continuation" hold "" from-tags-only "$tmp/cont-base.Dockerfile" "$tmp/cont-new.Dockerfile" 1.27.1-alpine 3.21
-expect "from-tags-only: FROM inside a heredoc" hold "" from-tags-only "$tmp/heredoc-base.Dockerfile" "$tmp/heredoc-new.Dockerfile" 1.27.1-alpine 3.21
-expect "from-tags-only: variable in the image" hold "" from-tags-only "$tmp/var-base.Dockerfile" "$tmp/var-new.Dockerfile" 1.27.1-alpine 3.21
-expect "from-tags-only: escape directive" hold "" from-tags-only "$tmp/escape-base.Dockerfile" "$tmp/escape-new.Dockerfile" 1.27.1-alpine 3.21
+expect "from-tags-only: FROM inside a continuation" hold "" from-tags-only "$tmp/cont-base.Dockerfile" "$tmp/cont-new.Dockerfile" 2
+expect "from-tags-only: FROM inside a heredoc" hold "" from-tags-only "$tmp/heredoc-base.Dockerfile" "$tmp/heredoc-new.Dockerfile" 2
+expect "from-tags-only: variable in the image" hold "" from-tags-only "$tmp/var-base.Dockerfile" "$tmp/var-new.Dockerfile" "\${EVIL}"
+expect "from-tags-only: escape directive" hold "" from-tags-only "$tmp/escape-base.Dockerfile" "$tmp/escape-new.Dockerfile" 1.28
 
 expect "from-tags-only: tag added to an untagged image" hold "" from-tags-only "$tmp/untagged-base.Dockerfile" "$tmp/untagged-new.Dockerfile" 3.21
 expect "from-tags-only: tag Dependabot did not propose" hold "" from-tags-only "$tmp/base.Dockerfile" "$tmp/unproposed.Dockerfile" 1.27.1-alpine 3.21
-expect "from-tags-only: FROM after a comment inside a continuation" hold "" from-tags-only "$tmp/comment-cont-base.Dockerfile" "$tmp/comment-cont-new.Dockerfile" 1.27.1-alpine
+expect "from-tags-only: FROM after a comment inside a continuation" hold "" from-tags-only "$tmp/comment-cont-base.Dockerfile" "$tmp/comment-cont-new.Dockerfile" 2
 expect "from-tags-only: proposed digest" pass "" from-tags-only "$tmp/digest-base.Dockerfile" "$tmp/digest-new.Dockerfile" sha256:bbb
+expect "from-tags-only: proposed digest without its algorithm" pass "" from-tags-only "$tmp/digest-base.Dockerfile" "$tmp/digest-new.Dockerfile" bbb
 expect "from-tags-only: digest Dependabot did not propose" hold "" from-tags-only "$tmp/digest-base.Dockerfile" "$tmp/digest-new.Dockerfile" sha256:ccc
 expect "from-tags-only: no versions" usage "" from-tags-only "$tmp/base.Dockerfile" "$tmp/tags.Dockerfile"
 expect "unknown subcommand" usage "" strip_from_tags
