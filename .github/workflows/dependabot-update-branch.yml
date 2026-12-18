@@ -1,0 +1,58 @@
+name: Dependabot update branch
+
+# Keeps armed Dependabot PRs tested against the latest master before they auto-merge.
+on:
+  push:
+    branches: [master]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-update-branch
+  cancel-in-progress: true
+
+jobs:
+  update-branch:
+    runs-on: ubuntu-latest
+    # Its secrets must be limited to master in the environment's deployment branches, so a
+    # writer's branch workflow cannot read the App key.
+    environment: dependabot-update-branch
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # An App token, not GITHUB_TOKEN, so the merge commit triggers the required checks.
+      - name: Generate Token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          app-id: "${{ secrets.APP_ID }}"
+          private-key: "${{ secrets.APP_PRIVATE_KEY }}"
+          permission-contents: write
+          permission-pull-requests: write
+          # A merge from master can carry workflow changes.
+          permission-workflows: write
+      # Only armed PRs (autoMergeRequest set): updating a PR before dependabot-update-all.yml
+      # approves it would race the approval's head check. The merge brings in master's content only.
+      - name: Merge master into behind PRs
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          prs=$(gh pr list --repo "$GITHUB_REPOSITORY" --author app/dependabot --base master --state open --limit 100 \
+            --json number,headRefOid,isCrossRepository,autoMergeRequest \
+            --jq '.[] | select((.isCrossRepository | not) and .autoMergeRequest != null) | "\(.number) \(.headRefOid)"')
+          while read -r number head; do
+            [ -n "$number" ] || continue
+            if ! behind=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$head" --jq .behind_by); then
+              echo "::warning::could not compare #$number with master"
+              continue
+            fi
+            [ "$behind" -gt 0 ] || continue
+            # expected_head_sha makes the update fail rather than build on a push it has not seen.
+            if gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$number/update-branch" \
+              -f expected_head_sha="$head" --silent; then
+              echo "updated #$number"
+            else
+              echo "::warning::could not update #$number; it may conflict with master"
+            fi
+          done <<< "$prs"
