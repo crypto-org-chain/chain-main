@@ -28,7 +28,8 @@ env:
 jobs:
   # Gates every later job: only Dependabot-authored, same-repo branches. The actor checks also
   # skip runs started by people, re-runs included, and by update-all's own commit: only
-  # Dependabot-triggered runs receive the Dependabot secrets.
+  # Dependabot-triggered runs receive the Dependabot secrets. The branch check keeps Actions bumps
+  # out, since their run uses the PR's own workflow file and so the bumped, unreviewed actions.
   metadata:
     runs-on: ubuntu-latest
     if: >
@@ -36,7 +37,9 @@ jobs:
       github.triggering_actor == 'dependabot[bot]' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.base.ref == 'master'
+      github.event.pull_request.base.ref == 'master' &&
+      (startsWith(github.event.pull_request.head.ref, 'dependabot/go_modules/') ||
+       startsWith(github.event.pull_request.head.ref, 'dependabot/docker/'))
     permissions:
       contents: read
       pull-requests: read
@@ -56,8 +59,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      # Patches only, and no GitHub Actions bumps: auto-merge would run the bumped action with
-      # the approver key before anyone reviewed it.
+      # Patches only.
       - name: Decide whether to auto-merge
         id: policy
         env:
@@ -193,7 +195,7 @@ jobs:
   # The ruleset keeps approvals across pushes, so each Dependabot push first undoes what an earlier
   # run armed; auto-merge arms again only if this push passes the checks.
   # Also runs when metadata fails, so an earlier arm never survives a push; metadata is skipped only
-  # on non-Dependabot runs, which get no Dependabot secrets.
+  # on runs that never arm: non-Dependabot runs and Actions bumps.
   disarm:
     runs-on: ubuntu-latest
     needs: metadata
