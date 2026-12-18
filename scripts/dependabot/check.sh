@@ -55,8 +55,8 @@ go-mod-scope() {
     def semver: capture("^v(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>0|[1-9][0-9]*)$");
     (.[0] | others) == (.[1] | others) and
     ((.[0] | version) as $old | (.[1] | version) as $new | $old == $new or
-      ($old | semver) as $o | ($new | semver) as $n |
-      $o.major == $n.major and $o.minor == $n.minor and ($n.patch | tonumber) > ($o.patch | tonumber))' > /dev/null || {
+      (($old | semver) as $o | ($new | semver) as $n |
+        $o.major == $n.major and $o.minor == $n.minor and ($n.patch | tonumber) > ($o.patch | tonumber)))' > /dev/null || {
     echo "$3 changes more than a patch bump of $1" >&2
     return 1
   }
