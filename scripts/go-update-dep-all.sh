@@ -27,11 +27,11 @@ for modfile in $(find . -name go.mod); do
         echo "Skipping $DIR"
         continue
     fi
-    flags=()
     if [ "${GO_GET_UPGRADE:-true}" = true ]; then
       # Also upgrades the dependency's own dependencies.
-      flags=(-u)
+      (cd "$DIR"; go get -u "$dependency")
+    else
+      (cd "$DIR"; go get "$dependency")
     fi
-    (cd "$DIR"; go get "${flags[@]}" "$dependency")
   fi
 done
