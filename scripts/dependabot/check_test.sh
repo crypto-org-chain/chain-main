@@ -36,6 +36,10 @@ gomod named.mod 1.26.11 "github.com/spf13/cast v1.10.1" "google.golang.org/grpc 
 gomod transitive.mod 1.26.11 "github.com/spf13/cast v1.10.1" "google.golang.org/grpc v1.86.0" "golang.org/x/net v0.41.0 // indirect"
 gomod added.mod 1.26.11 "github.com/spf13/cast v1.10.1" "google.golang.org/grpc v1.86.0" "golang.org/x/net v0.40.0 // indirect" "golang.org/x/sys v0.30.0 // indirect"
 gomod go-bump.mod 1.27 "github.com/spf13/cast v1.10.1" "google.golang.org/grpc v1.86.0" "golang.org/x/net v0.40.0 // indirect"
+gomod downgrade.mod 1.26.11 "github.com/spf13/cast v1.9.9" "google.golang.org/grpc v1.86.0" "golang.org/x/net v0.40.0 // indirect"
+gomod minor.mod 1.26.11 "github.com/spf13/cast v1.11.0" "google.golang.org/grpc v1.86.0" "golang.org/x/net v0.40.0 // indirect"
+gomod prerelease.mod 1.26.11 "github.com/spf13/cast v1.10.1-rc.1" "google.golang.org/grpc v1.86.0" "golang.org/x/net v0.40.0 // indirect"
+gomod dropped.mod 1.26.11 "google.golang.org/grpc v1.86.0" "golang.org/x/net v0.40.0 // indirect"
 cp "$tmp/named.mod" "$tmp/replace.mod"
 echo 'replace google.golang.org/grpc => example.com/grpc v1.0.0' >> "$tmp/replace.mod"
 
@@ -107,6 +111,10 @@ fi
 
 expect "go-mod-scope: only the named module changes" pass "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/named.mod"
 expect "go-mod-scope: no change" pass "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/base.mod"
+expect "go-mod-scope: downgrade" hold "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/downgrade.mod"
+expect "go-mod-scope: minor bump" hold "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/minor.mod"
+expect "go-mod-scope: prerelease" hold "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/prerelease.mod"
+expect "go-mod-scope: dropped requirement" hold "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/dropped.mod"
 expect "go-mod-scope: transitive bump" hold "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/transitive.mod"
 expect "go-mod-scope: new requirement" hold "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/added.mod"
 expect "go-mod-scope: go directive bump" hold "" go-mod-scope github.com/spf13/cast "$tmp/base.mod" "$tmp/go-bump.mod"

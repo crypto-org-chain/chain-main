@@ -42,7 +42,8 @@ staged-files() {
     {key: .[$i + 1], value: (.[$i] | split(" ")[3] | if test("^0+$") then "" else . end)}] | from_entries'
 }
 
-# The new go.mod differs from the old one only in NAME's require line.
+# The new go.mod differs from the old one only in NAME's require line, and only by a patch bump:
+# the base can be ahead of the version Dependabot proposes, so `go get` alone may downgrade.
 go-mod-scope() {
   local old new
   old=$(go mod edit -json "$2")
@@ -50,8 +51,13 @@ go-mod-scope() {
   # Through stdin, not argv, which caps one argument at 128 KiB.
   printf '%s\n%s\n' "$old" "$new" | jq -es --arg name "$1" '
     def others: del(.Require[]? | select(.Path == $name));
-    (.[0] | others) == (.[1] | others)' > /dev/null || {
-    echo "$3 changes more than $1" >&2
+    def version: [.Require[]? | select(.Path == $name) | .Version][0];
+    def semver: capture("^v(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>0|[1-9][0-9]*)$");
+    (.[0] | others) == (.[1] | others) and
+    ((.[0] | version) as $old | (.[1] | version) as $new | $old == $new or
+      ($old | semver) as $o | ($new | semver) as $n |
+      $o.major == $n.major and $o.minor == $n.minor and ($n.patch | tonumber) > ($o.patch | tonumber))' > /dev/null || {
+    echo "$3 changes more than a patch bump of $1" >&2
     return 1
   }
 }
