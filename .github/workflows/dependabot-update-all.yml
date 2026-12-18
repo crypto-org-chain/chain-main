@@ -2,8 +2,9 @@ name: Dependabot
 # Setup: APPROVER_APP_ID and APPROVER_APP_PRIVATE_KEY as Dependabot secrets only (an App with
 # contents and pull-requests write that may dismiss reviews); APP_ID and APP_PRIVATE_KEY (contents,
 # pull-requests and workflows write) in Dependabot secrets and in the master-only
-# dependabot-update-branch environment; "Allow auto-merge" on; master's ruleset requires approval of
-# the most recent reviewable push, since a writer's push runs no disarm and would keep the App's approval.
+# dependabot-update-branch environment; "Allow auto-merge" on; master's ruleset requires status checks,
+# since `gh pr merge --auto` merges at once when none is pending, and approval of the most recent
+# reviewable push, since a writer's push runs no disarm and would keep the App's approval.
 # If a disarm job fails, disable auto-merge and dismiss the App's approval on that PR by hand.
 # No `reopened`: Dependabot reopening a PR runs on a branch tip it did not push.
 on:
@@ -194,8 +195,9 @@ jobs:
 
   # The ruleset keeps approvals across pushes, so each Dependabot push first undoes what an earlier
   # run armed; auto-merge arms again only if this push passes the checks.
-  # Also runs when metadata fails, so an earlier arm never survives a push; metadata is skipped only
-  # on runs that never arm: non-Dependabot runs and Actions bumps.
+  # Also runs when metadata fails, so an earlier arm never survives a Dependabot push; metadata is
+  # skipped only on non-Dependabot runs, which get no Dependabot secrets, and on Actions bumps, which
+  # are never armed.
   disarm:
     runs-on: ubuntu-latest
     needs: metadata
