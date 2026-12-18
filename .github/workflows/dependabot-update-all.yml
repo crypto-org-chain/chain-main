@@ -13,7 +13,8 @@ on:
 permissions:
   contents: read
 
-# Queued, not cancelled: a cancel could stop auto-merge between its approval and its rollback.
+# A running job is never cancelled, since that could stop auto-merge between its approval and its
+# rollback; a newer pending run replaces an older pending one, and each run reads its own head.
 # Skipped runs get their own group so they never replace a pending Dependabot run and its disarm.
 concurrency:
   group: dependabot-${{ github.event.pull_request.number }}-${{ github.actor == 'dependabot[bot]' && github.triggering_actor == 'dependabot[bot]' }}
@@ -217,7 +218,7 @@ jobs:
             local attempt
             for attempt in 1 2 3; do
               "$@" && return
-              sleep $((attempt * 10))
+              [ "$attempt" = 3 ] || sleep $((attempt * 10))
             done
             return 1
           }

@@ -71,6 +71,7 @@ dockerfile digest-new.Dockerfile "FROM zondax/zemu@sha256:bbb"
 
 expect "module: allowed module auto-merges" pass "" module github.com/gorilla/mux
 expect "module: node config parser needs review" hold "" module github.com/spf13/cast
+expect "module: genesis writer needs review" hold "" module github.com/imdario/mergo
 expect "module: cosmos sdk module needs review" hold "" module cosmossdk.io/math
 expect "module: unlisted module needs review" hold "" module github.com/ethereum/go-ethereum
 expect "module: prefix of an allowed module needs review" hold "" module github.com/gorilla/mux/v2
