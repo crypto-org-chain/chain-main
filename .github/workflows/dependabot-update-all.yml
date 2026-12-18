@@ -36,7 +36,7 @@ jobs:
         with:
           go-version: "1.26"
           check-latest: true
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: |
             access-tokens = github.com=${{ github.token }}
