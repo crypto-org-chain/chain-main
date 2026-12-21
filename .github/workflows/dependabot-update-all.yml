@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         id: meta
-      # master's scripts, never the PR's.
+      # The base branch's scripts, never the PR's.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -42,9 +42,8 @@ jobs:
           check-latest: true
           # A cache saved by another run on this PR could feed the go.sum the App commits.
           cache: false
-      # From Dependabot's signed commit message: a writer can edit the PR title.
-      # No -u: other modules rise only to this release's minimums, not to fresh releases.
       - name: Update Go modules
+        # From Dependabot's signed commit message: a writer can edit the PR title.
         env:
           NAME: ${{ steps.meta.outputs.dependency-names }}
           VERSION: ${{ steps.meta.outputs.new-version }}
@@ -53,6 +52,7 @@ jobs:
             echo "unexpected dependency '$NAME' or version '$VERSION'" >&2
             exit 1
           fi
+          # No -u: other modules rise only to this release's minimums, not to fresh releases.
           go get "$NAME@v$VERSION"
           ./scripts/go-mod-tidy-all.sh
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
