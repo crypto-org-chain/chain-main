@@ -7,8 +7,7 @@ if [ -z ${1+x} ]; then
     ./scripts/go-update-dep-all.sh <go-mod-dependency>
   This command updates a dependency in all of the go.mod files which import it.
   It should be called with a single argument which is the go module path of the dependency,
-  with an optional version specified by @.
-  Set GO_GET_UPGRADE to anything but true to skip -u: the dependency's own dependencies then rise only to its minimums."
+  with an optional version specified by @."
   exit
 fi
 
@@ -27,11 +26,6 @@ for modfile in $(find . -name go.mod); do
         echo "Skipping $DIR"
         continue
     fi
-    if [ "${GO_GET_UPGRADE:-true}" = true ]; then
-      # Also upgrades the dependency's own dependencies.
-      (cd "$DIR"; go get -u "$dependency")
-    else
-      (cd "$DIR"; go get "$dependency")
-    fi
+     (cd $DIR; go get -u $dependency)
   fi
 done

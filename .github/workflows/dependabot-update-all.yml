@@ -1,4 +1,4 @@
-name: Dependabot
+name: Dependabot Update All Go Modules
 # Setup: APP_ID and APP_PRIVATE_KEY (an App with contents write) as Dependabot secrets.
 # No `reopened`: Dependabot reopening a PR runs on a branch tip it did not push.
 on:
@@ -24,7 +24,6 @@ jobs:
       github.triggering_actor == 'dependabot[bot]' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.base.ref == 'master' &&
       startsWith(github.event.pull_request.head.ref, 'dependabot/go_modules/')
     permissions:
       contents: read
@@ -44,9 +43,9 @@ jobs:
           # A cache saved by another run on this PR could feed the go.sum the App commits.
           cache: false
       # From Dependabot's signed commit message: a writer can edit the PR title.
-      - name: Update all Go modules
+      # No -u: other modules rise only to this release's minimums, not to fresh releases.
+      - name: Update Go modules
         env:
-          GO_GET_UPGRADE: "false"
           NAME: ${{ steps.meta.outputs.dependency-names }}
           VERSION: ${{ steps.meta.outputs.new-version }}
         run: |
@@ -54,7 +53,7 @@ jobs:
             echo "unexpected dependency '$NAME' or version '$VERSION'" >&2
             exit 1
           fi
-          ./scripts/go-update-dep-all.sh "$NAME@v$VERSION"
+          go get "$NAME@v$VERSION"
           ./scripts/go-mod-tidy-all.sh
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:

@@ -36,8 +36,7 @@ updates:
   schedule:
     interval: daily
     time: "10:00"
-  # Fresh releases age a week first: a malicious module release reaches advisory databases only
-  # once reported. Security updates skip it.
+  # Advisory databases list a malicious release only once reported; security updates skip the wait.
   cooldown:
     default-days: 7
   open-pull-requests-limit: 10
