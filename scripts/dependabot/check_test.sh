@@ -14,7 +14,7 @@ expect() {
   case $got in
     0) result=pass ;;
     2) result=usage ;;
-    75) result=pending ;; # EX_TEMPFAIL
+    75) result=pending ;;
     *) result=hold ;;
   esac
   if [ "$result" = "$want" ]; then

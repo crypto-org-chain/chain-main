@@ -268,24 +268,25 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
       # Go only: govulncheck and dependency review read Go dependencies, not base images. Runs before
-      # the token is minted, so the approver key is never used for a release the scans flag.
+      # the approving token is minted, so a release the scans flag never gets an approval.
       - name: Wait for dependency scans
         if: needs.metadata.outputs.package-ecosystem == 'go_modules'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_SHA: ${{ needs.update-all.outputs.oid }}
         run: |
           for _ in $(seq 60); do
             status=0
             gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100" |
               scripts/dependabot/check.sh scans || status=$?
-            [ "$status" = 75 ] || exit "$status" # 75: scans still running
+            [ "$status" = 75 ] || exit "$status"
             sleep 30
-            # A newer push waits in this run's concurrency group, and this head can no longer be
-            # approved. Checked after the sleep, since the PR head can lag a just-created commit.
-            head=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
-            if [ "$head" != "$HEAD_SHA" ]; then
+            # A later push means this head can no longer be approved. The head may still show the
+            # event's commit for a while after update-all's commit, so that one is not a move.
+            head=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid || true)
+            if [ -n "$head" ] && [ "$head" != "$HEAD_SHA" ] && [ "$head" != "$EVENT_SHA" ]; then
               echo "PR head moved to $head" >&2
               exit 1
             fi
