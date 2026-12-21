@@ -253,10 +253,33 @@ jobs:
       ((needs.metadata.outputs.package-ecosystem == 'go_modules' &&
         needs.update-all.result == 'success' && needs.update-all.outputs.in-scope == 'true') ||
        (needs.metadata.outputs.package-ecosystem == 'docker' && needs.update-all.result == 'skipped'))
+    permissions:
+      contents: read
+      checks: read
     defaults:
       run:
         shell: bash
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      # Before the approver key is minted, so a release the scans flag never gets an approval.
+      - name: Wait for dependency scans
+        if: needs.metadata.outputs.package-ecosystem == 'go_modules'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.update-all.outputs.oid }}
+        run: |
+          for _ in $(seq 60); do
+            status=0
+            gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100" |
+              scripts/dependabot/check.sh scans || status=$?
+            [ "$status" = 75 ] || exit "$status"
+            sleep 30
+          done
+          echo "scans still pending after 30 minutes" >&2
+          exit 1
       # A separate App from update-all's, so the PR is approved by someone other than the App
       # that pushed to it. Keep its key in Dependabot secrets only, or any writer's PR workflow
       # could approve itself.
@@ -268,10 +291,6 @@ jobs:
           private-key: "${{ secrets.APPROVER_APP_PRIVATE_KEY }}"
           permission-contents: write
           permission-pull-requests: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
       # Commit authors can be forged through the API, so this checks the PR's content, not its
       # commits. GitHub merges once the required checks pass. An App token, not GITHUB_TOKEN, so
       # the merge triggers the push workflows on master. dependabot-update-branch.yml keeps PRs

@@ -42,8 +42,9 @@ updates:
   schedule:
     interval: daily
     time: "10:00"
+  # Longer, since a malicious module release reaches advisory databases only once reported.
   cooldown:
-    default-days: 3
+    default-days: 7
   open-pull-requests-limit: 10
   labels:
   - dependencies
