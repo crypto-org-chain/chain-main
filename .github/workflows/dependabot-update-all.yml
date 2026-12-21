@@ -304,8 +304,8 @@ jobs:
           private-key: "${{ secrets.APPROVER_APP_PRIVATE_KEY }}"
           permission-contents: write
           permission-pull-requests: write
-      # Commit authors can be forged through the API, so this checks the PR's content, not its
-      # commits. GitHub merges once the required checks pass. An App token, not GITHUB_TOKEN, so
+      # Commit authors can be forged through the API, so the gate is the PR's content; Docker's
+      # author check is only an extra layer. GitHub merges once the required checks pass. An App token, not GITHUB_TOKEN, so
       # the merge triggers the push workflows on master. dependabot-update-branch.yml keeps PRs
       # armed here (autoMergeRequest set) up to date with master.
       - name: Approve and enable auto-merge

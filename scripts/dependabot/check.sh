@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that decide whether a Dependabot PR may merge without human review.
-# Every subcommand exits 0 only when the PR may auto-merge, so any error holds it.
+# Each check exits 0 only when the PR may auto-merge, so any error holds it.
 set -euo pipefail
 
 # Modules that shape no consensus input: not state machine code, node config (cobra, pflag and
@@ -93,8 +93,8 @@ docker-files() {
   fi
 }
 
-# Every SCAN_CHECKS check in the check-runs pages (stdin) succeeded. Exits 75 (EX_TEMPFAIL), which
-# the workflow waits on, while any is missing or running and none has failed.
+# Every SCAN_CHECKS check in the check-runs pages (stdin) succeeded. Exits 75 (EX_TEMPFAIL), meaning
+# retry later, while any is missing or running and none has failed.
 scans() {
   local result
   result=$(jq -rs 'if length == 0 then error("no check-runs pages") else . end |
