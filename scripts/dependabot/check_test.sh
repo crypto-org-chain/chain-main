@@ -14,7 +14,7 @@ expect() {
   case $got in
     0) result=pass ;;
     2) result=usage ;;
-    75) result=pending ;;
+    75) result=pending ;; # EX_TEMPFAIL
     *) result=hold ;;
   esac
   if [ "$result" = "$want" ]; then
@@ -149,7 +149,8 @@ review_neutral='{"app":{"slug":"github-actions"},"name":"dependency-review","sta
 expect "scans: both passed" pass "{\"check_runs\":[$review_ok]} {\"check_runs\":[$socket_ok]}" scans
 expect "scans: one still running" pending "{\"check_runs\":[$review_ok,$socket_running]}" scans
 expect "scans: one not started" pending "{\"check_runs\":[$review_ok]}" scans
-expect "scans: no check runs" pending "" scans
+expect "scans: no check runs" pending '{"check_runs":[]}' scans
+expect "scans: empty response" hold "" scans
 expect "scans: alerts" hold "{\"check_runs\":[$review_ok,$socket_alerts]}" scans
 expect "scans: failure while another runs" hold "{\"check_runs\":[$review_neutral,$socket_running]}" scans
 expect "scans: same name from another app" pending "{\"check_runs\":[$review_spoofed,$socket_ok]}" scans

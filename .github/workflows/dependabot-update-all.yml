@@ -5,6 +5,8 @@ name: Dependabot
 # dependabot-update-branch environment; "Allow auto-merge" on; master's ruleset requires status checks,
 # since `gh pr merge --auto` merges at once when none is pending, and approval of the most recent
 # reviewable push, since a writer's push runs no disarm and would keep the App's approval.
+# Go updates also wait for the checks in scripts/dependabot/check.sh SCAN_CHECKS, so renaming one
+# or removing the Socket app holds every Go update.
 # If a disarm job fails, disable auto-merge and dismiss the App's approval on that PR by hand.
 # No `reopened`: Dependabot reopening a PR runs on a branch tip it did not push.
 on:
@@ -256,6 +258,7 @@ jobs:
     permissions:
       contents: read
       checks: read
+      pull-requests: read
     defaults:
       run:
         shell: bash
@@ -264,19 +267,28 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      # Before the approver key is minted, so a release the scans flag never gets an approval.
+      # Go only: govulncheck and dependency review read Go dependencies, not base images. Runs before
+      # the token is minted, so the approver key is never used for a release the scans flag.
       - name: Wait for dependency scans
         if: needs.metadata.outputs.package-ecosystem == 'go_modules'
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ needs.update-all.outputs.oid }}
         run: |
           for _ in $(seq 60); do
             status=0
             gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100" |
               scripts/dependabot/check.sh scans || status=$?
-            [ "$status" = 75 ] || exit "$status"
+            [ "$status" = 75 ] || exit "$status" # 75: scans still running
             sleep 30
+            # A newer push waits in this run's concurrency group, and this head can no longer be
+            # approved. Checked after the sleep, since the PR head can lag a just-created commit.
+            head=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+            if [ "$head" != "$HEAD_SHA" ]; then
+              echo "PR head moved to $head" >&2
+              exit 1
+            fi
           done
           echo "scans still pending after 30 minutes" >&2
           exit 1

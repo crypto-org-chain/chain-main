@@ -14,8 +14,6 @@ AUTO_MERGE_MODULES=(
 )
 
 # Checks that must pass on the PR head before a Go update is approved, as APP_SLUG/CHECK_NAME.
-# Advisory databases list a malicious release only once it is reported, so dependabot.yml's gomod
-# cooldown gives a release a week to be flagged first.
 SCAN_CHECKS=(
   "github-actions/dependency-review"
   "socket-security/Socket Security: Pull Request Alerts"
@@ -95,11 +93,12 @@ docker-files() {
   fi
 }
 
-# Every SCAN_CHECKS check in the check-runs pages (stdin) succeeded. Exits 75 while any is missing
-# or running and none has failed, so the caller can wait.
+# Every SCAN_CHECKS check in the check-runs pages (stdin) succeeded. Exits 75 (EX_TEMPFAIL), which
+# the workflow waits on, while any is missing or running and none has failed.
 scans() {
   local result
-  result=$(jq -rs '[.[].check_runs[]] as $runs | $ARGS.positional[] |
+  result=$(jq -rs 'if length == 0 then error("no check-runs pages") else . end |
+    [.[].check_runs[]] as $runs | $ARGS.positional[] |
     index("/") as $i | .[:$i] as $app | .[$i + 1:] as $name |
     [$runs[] | select(.app.slug == $app and .name == $name)] as $got |
     if any($got[]; .status == "completed" and .conclusion != "success") then "failed: \($name)"
