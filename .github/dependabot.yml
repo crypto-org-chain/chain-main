@@ -1,14 +1,10 @@
 version: 2
-# Patch updates auto-merge without human review (dependabot-update-all.yml), so every ecosystem
-# lets fresh releases age before a version update; security updates skip the cooldown.
 updates:
 - package-ecosystem: github-actions
   directory: "/"
   schedule:
     interval: daily
     time: "10:00"
-  cooldown:
-    default-days: 3
   open-pull-requests-limit: 5
   labels:
   - dependencies
@@ -24,8 +20,6 @@ updates:
   schedule:
     interval: daily
     time: "10:00"
-  cooldown:
-    default-days: 3
   open-pull-requests-limit: 5
   labels:
   - dependencies
@@ -42,7 +36,8 @@ updates:
   schedule:
     interval: daily
     time: "10:00"
-  # Longer, since a malicious module release reaches advisory databases only once reported.
+  # Fresh releases age a week first: a malicious module release reaches advisory databases only
+  # once reported. Security updates skip it.
   cooldown:
     default-days: 7
   open-pull-requests-limit: 10
