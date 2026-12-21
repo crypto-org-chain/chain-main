@@ -146,6 +146,8 @@ socket_running='{"app":{"slug":"socket-security"},"name":"Socket Security: Pull 
 socket_alerts='{"app":{"slug":"socket-security"},"name":"Socket Security: Pull Request Alerts","status":"completed","conclusion":"failure"}'
 review_spoofed='{"app":{"slug":"other-app"},"name":"dependency-review","status":"completed","conclusion":"success"}'
 review_neutral='{"app":{"slug":"github-actions"},"name":"dependency-review","status":"completed","conclusion":"neutral"}'
+build_ok='{"app":{"slug":"github-actions"},"name":"build","status":"completed","conclusion":"success"}'
+socket_report_ok='{"app":{"slug":"socket-security"},"name":"Socket Security: Project Report","status":"completed","conclusion":"success"}'
 expect "scans: both passed" pass "{\"check_runs\":[$review_ok]} {\"check_runs\":[$socket_ok]}" scans
 expect "scans: one still running" pending "{\"check_runs\":[$review_ok,$socket_running]}" scans
 expect "scans: one not started" pending "{\"check_runs\":[$review_ok]}" scans
@@ -154,6 +156,9 @@ expect "scans: empty response" hold "" scans
 expect "scans: alerts" hold "{\"check_runs\":[$review_ok,$socket_alerts]}" scans
 expect "scans: failure while another runs" hold "{\"check_runs\":[$review_neutral,$socket_running]}" scans
 expect "scans: same name from another app" pending "{\"check_runs\":[$review_spoofed,$socket_ok]}" scans
+expect "scans: other checks from the same apps" pending "{\"check_runs\":[$build_ok,$socket_report_ok]}" scans
+expect "scans: alerts while dependency review has not started" hold "{\"check_runs\":[$socket_alerts]}" scans
+expect "scans: review failed while Socket has not started" hold "{\"check_runs\":[$review_neutral]}" scans
 expect "scans: one of two runs failed" hold "{\"check_runs\":[$review_ok,$socket_ok,$socket_alerts]}" scans
 expect "scans: malformed check runs" hold "not json" scans
 expect "scans: extra argument" usage "" scans x
