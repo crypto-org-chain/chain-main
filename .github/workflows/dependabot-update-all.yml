@@ -24,6 +24,7 @@ jobs:
       github.triggering_actor == 'dependabot[bot]' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'master' &&
       startsWith(github.event.pull_request.head.ref, 'dependabot/go_modules/')
     permissions:
       contents: read
@@ -70,6 +71,7 @@ jobs:
           private-key: "${{ secrets.APP_PRIVATE_KEY }}"
           permission-contents: write
       # An API commit is signed by GitHub, as master's rules require; it fails if anyone pushed after Dependabot.
+      # [dependabot skip] lets Dependabot force-push over this commit, so it keeps rebasing the PR.
       - name: Commit changes
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -100,7 +102,7 @@ jobs:
             --arg repo "$GITHUB_REPOSITORY" \
             --arg branch "$GITHUB_HEAD_REF" \
             --arg head "$HEAD_SHA" \
-            --arg msg "$PR_TITLE for all modules and gomod2nix" \
+            --arg msg "$PR_TITLE for all modules and gomod2nix [dependabot skip]" \
             --slurpfile additions "$tmp/additions.jsonl" \
             --slurpfile deletions "$tmp/deletions.jsonl" \
             '{

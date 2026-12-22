@@ -169,7 +169,8 @@ jobs:
           name: crypto-com
           # github don't pass secrets for pull request from fork repos,
           # in that case the push is disabled naturally.
-          signingKey: "${{ secrets.CACHIX_SIGNING_KEY }}"
+          # Dependabot PRs run unreviewed dependency code in this job, so they do not get the key.
+          signingKey: "${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.CACHIX_SIGNING_KEY || '' }}"
       - name: Run integration tests
         run: make nix-integration-test-normal-${{ matrix.shard }}
       - name: Convert coverage data
