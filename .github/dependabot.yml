@@ -30,12 +30,15 @@ updates:
     docker:
       patterns:
       - "*"
-# Not grouped: dependabot-update-all.yml parses single-dependency PR titles.
+# Not grouped: dependabot-update-all.yml updates a single dependency per PR.
 - package-ecosystem: gomod
   directory: "/"
   schedule:
     interval: daily
     time: "10:00"
+  # Advisory databases list a malicious release only once reported; security updates skip the wait.
+  cooldown:
+    default-days: 7
   open-pull-requests-limit: 10
   labels:
   - dependencies
