@@ -26,6 +26,7 @@
 - [#1332](https://github.com/crypto-org-chain/chain-main/pull/1332) fix(app)!: reject transaction fees in denoms other than the bond denom, disable `MsgDepositValidatorRewardsPool` and `MsgFundCommunityPool` and remove non-bond denoms from distribution state in the v9 upgrade.
 - [#1354](https://github.com/crypto-org-chain/chain-main/pull/1354) fix(app): ignore the inter-block cache to stop stale reads diverging the app hash.
 - [#1356](https://github.com/crypto-org-chain/chain-main/pull/1356) fix(app)!: fund the croeseid reserve burn from the reserve account.
+- [#1355](https://github.com/crypto-org-chain/chain-main/pull/1355) fix(deps): pin cosmos-sdk to the check state and inter-block cache fixes.
 
 ### Chores
 
