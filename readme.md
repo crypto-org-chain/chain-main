@@ -58,6 +58,8 @@ and the [contributing guidelines](CONTRIBUTING.md) when submitting code.
 
 Technical documentation can be found in this [Github repository](https://github.com/crypto-org-chain/chain-docs) (you can read it in [this hosted version](https://docs.cronos-pos.org/)).
 
+To lower the disk, CPU, and RAM use of a node, see [the node tuning guide](doc/node-tuning.md).
+
 <a id="build" />
 
 ## 5. Build full node
