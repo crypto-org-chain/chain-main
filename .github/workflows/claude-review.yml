@@ -110,9 +110,10 @@ jobs:
             - Required Procedures: Historically, these required exporting the entire chain state, running migration scripts on the JSON,
             and starting a new chain (Genesis migration), though in-place migration is now preferred.
 
-            Use `gh pr comment` for top-level feedback.
-            Use `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`) to highlight specific code issues.
+            Put top-level feedback in your tracking comment (`mcp__github_comment__update_claude_comment`), not in a new comment.
+            Each update replaces the whole tracking comment, so the final update must contain the full review, not only a summary.
+            Also post an inline comment for each specific code issue with `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`).
             Only post GitHub comments - don't submit review text as messages.
 
           claude_args: |
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*)"
