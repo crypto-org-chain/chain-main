@@ -106,9 +106,7 @@ jobs:
             - Consensus Impact: These changes demand that all validators upgrade to the new version to maintain network consensus.
             - Module Changes: Examples include modifications to core module functionality, such as altering the transaction structure,
             changing how messages are signed, or changing state serialization (e.g., changing Amino JSON support).
-            - In-Place Migrations: Modern Cosmos SDK upgrades use "in-place store migrations" to update data structures within the state machine to align with the new code.
-            - Required Procedures: Historically, these required exporting the entire chain state, running migration scripts on the JSON,
-            and starting a new chain (Genesis migration), though in-place migration is now preferred.
+            - In-Place Migrations: changes to stored state that need a store migration.
 
             Use `gh pr comment` for top-level feedback.
             Use `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`) to highlight specific code issues.
