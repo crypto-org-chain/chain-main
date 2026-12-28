@@ -24,7 +24,7 @@ require (
 	github.com/hashicorp/go-metrics v0.6.1 // indirect
 	github.com/imdario/mergo v0.3.13
 	github.com/linxGnu/grocksdb v1.10.8
-	github.com/spf13/cast v1.10.0
+	github.com/spf13/cast v1.11.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
