@@ -750,8 +750,8 @@ schema = 3
     version = "v1.15.0"
     hash = "sha256-LhcezbOqfuBzacytbqck0hNUxi6NbWNhifUc5/9uHQ8="
   [mod."github.com/spf13/cast"]
-    version = "v1.10.0"
-    hash = "sha256-dQ6Qqf26IZsa6XsGKP7GDuCj+WmSsBmkBwGTDfue/rk="
+    version = "v1.11.0"
+    hash = "sha256-4hpsOZ5e88ULp18BSF3z3Suc+g92Bap4ky9UNbl5Zhw="
   [mod."github.com/spf13/cobra"]
     version = "v1.10.2"
     hash = "sha256-nbRCTFiDCC2jKK7AHi79n7urYCMP5yDZnWtNVJrDi+k="
