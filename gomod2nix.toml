@@ -179,6 +179,9 @@ schema = 3
   [mod."github.com/cenkalti/backoff/v5"]
     version = "v5.0.3"
     hash = "sha256-bKq43PPD8RM6e7HePxHaO27traqm76bkvHcTVTQ+jeY="
+  [mod."github.com/cenkalti/backoff/v7"]
+    version = "v7.0.3"
+    hash = "sha256-sM0llrONocNF4l69xZimw1E4k/Man6yDQBvlEsHVTDc="
   [mod."github.com/cespare/xxhash/v2"]
     version = "v2.3.0"
     hash = "sha256-7hRlwSR+fos1kx4VZmJ/7snR7zHh8ZFKX+qqqqGcQpY="
@@ -832,8 +835,8 @@ schema = 3
     version = "v1.4.3"
     hash = "sha256-ahFku15afu8YNTOAFR7v/MmKyxKhvv+ZwqrgP5lguNQ="
   [mod."go.opentelemetry.io/auto/sdk"]
-    version = "v1.2.1"
-    hash = "sha256-73bFYhnxNf4SfeQ52ebnwOWywdQbqc9lWawCcSgofvE="
+    version = "v1.2.2"
+    hash = "sha256-x5epx/sIXtSnyiazTd5LPNGzC+VznnxBmzuI0gR26Ig="
   [mod."go.opentelemetry.io/contrib/bridges/otelslog"]
     version = "v0.21.0"
     hash = "sha256-LGE5EpisOEyhzerNogp8g1YJDFw9n4OpRWGIIg1wUUU="
@@ -871,8 +874,8 @@ schema = 3
     version = "v1.47.0"
     hash = "sha256-6M7q9YDVCD5gtyMdoZLXolWS4gdOE+f8e0iFVo+xWGA="
   [mod."go.opentelemetry.io/otel"]
-    version = "v1.47.0"
-    hash = "sha256-D4dSqVH4J9tKmnQWZFANTZ3+frHUjFIgcsvJWPSwuU4="
+    version = "v1.48.0"
+    hash = "sha256-XubZAHzCVRp9eaS0iPqhKfKvspscOOL83HW4OrjU3sQ="
   [mod."go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"]
     version = "v0.23.0"
     hash = "sha256-IdWZ/L8rTlqFqwU7KVQKpU00JLzoPBC5gvUqdyXLksc="
@@ -883,8 +886,8 @@ schema = 3
     version = "v1.47.0"
     hash = "sha256-Yj9DuOROQ5f35XcAtPzr5AyI0EXVcCvGkFX/OdRMJ9k="
   [mod."go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"]
-    version = "v1.47.0"
-    hash = "sha256-eMRVBc2PWsyX83ysN08H8Zlo+cD9rwQAS1t+DDO4Nu0="
+    version = "v1.48.0"
+    hash = "sha256-ZkRxxrst9Ao5qaubsvcVJlGPdY7zom7yXNqmMuSVQzI="
   [mod."go.opentelemetry.io/otel/exporters/otlp/otlptrace"]
     version = "v1.47.0"
     hash = "sha256-upPAkVlbXKHWBritk71OSRcSCbEI7ffueMkGewtcRq4="
@@ -904,26 +907,29 @@ schema = 3
     version = "v1.47.0"
     hash = "sha256-jV436PlKPpmOC8NX6wackAjOyD2O764EPjbtzs1SBzQ="
   [mod."go.opentelemetry.io/otel/log"]
-    version = "v1.47.0"
-    hash = "sha256-hYCHFuMmSSrMlyChIOEZMLuGYubF8IKkFLPC9yuVXdw="
+    version = "v1.48.0"
+    hash = "sha256-uflKixpOHEkhTjIylKUVuySP0OidOineACyp0q3YqNg="
   [mod."go.opentelemetry.io/otel/metric"]
-    version = "v1.47.0"
-    hash = "sha256-ZKgYAoUSGUrI/u2qctou/GVlgJ0Kd9aMEVxudopPfFQ="
+    version = "v1.48.0"
+    hash = "sha256-Tt8TM+DBZKyqb4ceDC+wVpxbFd7Yb+UlhyFsdQOuPvk="
   [mod."go.opentelemetry.io/otel/sdk"]
-    version = "v1.47.0"
-    hash = "sha256-f9JqSocWeQUExdeAcTvoGuJ9GeQ9KGyeDsLcsYRRu54="
+    version = "v1.48.0"
+    hash = "sha256-5IT9ZABG6hmZtU999LIR8/kIx2wjCwrb+nXZLPTSFeU="
   [mod."go.opentelemetry.io/otel/sdk/log"]
     version = "v1.47.0"
     hash = "sha256-EakD3iIdS1Ym06EgUO/jlONxsE3a0tapHfjmfBMV5DA="
   [mod."go.opentelemetry.io/otel/sdk/metric"]
-    version = "v1.47.0"
-    hash = "sha256-DOrHpQS/i8JmbK6NbfK9bjyYsq5AQ9cGfiQmSpBqV4A="
+    version = "v1.48.0"
+    hash = "sha256-9XHbd9VbRi3SLXyOkzJBlOkvm0rTJ8RAZR+uDr9YpbE="
   [mod."go.opentelemetry.io/otel/trace"]
-    version = "v1.47.0"
-    hash = "sha256-W0eb1RPyxX7WUXrQIg9+da00P46fRUlL2S1kgFOvAM0="
+    version = "v1.48.0"
+    hash = "sha256-07yT8Oig1dnepuTetKWvd+TSiNEkx0J3auJNaNkpbvs="
   [mod."go.opentelemetry.io/proto/otlp"]
     version = "v1.11.1"
     hash = "sha256-M8SCpLO073LypQdj2INMAixdbTRvw0b5Hzw0lIJMc0M="
+  [mod."go.opentelemetry.io/proto/slim/otlp"]
+    version = "v1.11.1"
+    hash = "sha256-4+1a0Wa6goaulhgnTUpTWn2UC8YtMuyX3lPq19HrgPQ="
   [mod."go.uber.org/dig"]
     version = "v1.19.0"
     hash = "sha256-/27soFu058DqVt8F4Yoq987lwqS+iz5n2bMGawclrfI="
@@ -943,8 +949,8 @@ schema = 3
     version = "v2.4.4"
     hash = "sha256-ecT2ZXw7iT+63J4210xA6sMz0fUFXmDzLwZe2FzaNFU="
   [mod."go.yaml.in/yaml/v3"]
-    version = "v3.0.5"
-    hash = "sha256-ygho+GU5kE7vPMx+dZYyNfCaeMjNxj66XmrcVf3afFE="
+    version = "v3.0.6"
+    hash = "sha256-4XBaZyVp0pU1FzRY+M/juXISzENKJ+v189aVvU0mvqM="
   [mod."golang.org/x/arch"]
     version = "v0.26.0"
     hash = "sha256-xssXQRlEa2O2Dv4lfLsshYIn2r67nhBPOdvL58MnEXo="
